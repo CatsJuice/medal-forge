@@ -186,6 +186,7 @@ export const HomeLivePreviewLayer = forwardRef<
   const renderRef = useRef<(now: number) => void>(() => {
     return undefined;
   });
+  const renderFrameRef = useRef<number | null>(null);
   const readyWorkIdsRef = useRef<Set<string>>(new Set());
   const worksRef = useRef(works);
   const previewRef = useRef(preview);
@@ -201,7 +202,12 @@ export const HomeLivePreviewLayer = forwardRef<
   }, [works]);
 
   const requestRender = useCallback(() => {
-    window.requestAnimationFrame((now) => {
+    if (renderFrameRef.current !== null) {
+      return;
+    }
+
+    renderFrameRef.current = window.requestAnimationFrame((now) => {
+      renderFrameRef.current = null;
       renderRef.current(now);
     });
   }, []);
@@ -465,6 +471,10 @@ export const HomeLivePreviewLayer = forwardRef<
 
     return () => {
       resizeObserver.disconnect();
+      if (renderFrameRef.current !== null) {
+        window.cancelAnimationFrame(renderFrameRef.current);
+        renderFrameRef.current = null;
+      }
 
       for (const entry of entries.values()) {
         disposeEntry(entry);

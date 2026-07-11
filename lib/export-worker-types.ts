@@ -1,9 +1,9 @@
 import type { MedalSettings } from "@/lib/types";
-import type { ModelExportFormat } from "@/lib/export-model";
+import type { ModelExportFormat } from "@/lib/model-export-options";
 import type {
   PresentationExportConfig,
-  PresentationExportFormat,
 } from "@/lib/presentation-export";
+import type { PresentationExportFormat } from "@/lib/presentation-export-options";
 
 export type ExportProgressStage =
   | "queued"

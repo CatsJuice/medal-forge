@@ -1,11 +1,11 @@
 import {
   exportMedalModel,
-  getModelExportOption,
 } from "@/lib/export-model";
 import {
   exportPresentationAnimation,
-  getPresentationExportOption,
 } from "@/lib/presentation-export";
+import { getModelExportOption } from "@/lib/model-export-options";
+import { getPresentationExportOption } from "@/lib/presentation-export-options";
 import type {
   ExportWorkerMessage,
   ExportWorkerRequest,

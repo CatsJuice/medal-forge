@@ -22,7 +22,7 @@ function isCacheableSameOriginUrl(value: string) {
       url.pathname.startsWith("/material-previews/") ||
       url.pathname.startsWith("/openusd/") ||
       url.pathname.startsWith("/vendor/") ||
-      url.pathname.startsWith("/api/showcase") ||
+      url.pathname.startsWith("/showcase/") ||
       url.pathname.startsWith("/work/")
     );
   } catch {
@@ -57,17 +57,16 @@ function collectLoadedResourceUrls() {
 function postPrecacheUrls(registration: ServiceWorkerRegistration) {
   const urls = collectLoadedResourceUrls();
   const worker =
-    registration.active ?? registration.waiting ?? registration.installing;
+    navigator.serviceWorker.controller ??
+    registration.active ??
+    registration.waiting ??
+    registration.installing;
 
   worker?.postMessage({
     type: PRECACHE_MESSAGE_TYPE,
     urls,
   });
 
-  navigator.serviceWorker.controller?.postMessage({
-    type: PRECACHE_MESSAGE_TYPE,
-    urls,
-  });
 }
 
 function schedulePrecache(registration: ServiceWorkerRegistration) {
@@ -138,7 +137,6 @@ export function ServiceWorkerRegistrar() {
           return;
         }
 
-        schedulePrecache(registration);
         void registration.update().catch(() => undefined);
 
         navigator.serviceWorker.ready

@@ -8,10 +8,20 @@ import {
 } from "@/lib/preview-pose";
 import type { ExportProgressUpdate } from "@/lib/export-worker-types";
 import type { MedalSettings } from "@/lib/types";
+import {
+  getPresentationExportOption,
+  type PresentationExportFormat,
+} from "@/lib/presentation-export-options";
+
+export {
+  getPresentationExportOption,
+  PRESENTATION_EXPORT_OPTIONS,
+  type PresentationExportFormat,
+  type PresentationExportOption,
+} from "@/lib/presentation-export-options";
 
 export type PresentationMode = "flip" | "spin";
 export type PresentationSpinAnimationMode = "linear" | "sine";
-export type PresentationExportFormat = "gif" | "mov";
 export type PresentationFrameRate = 15 | 24 | 30 | 50 | 60;
 export type PresentationExportQuality = "draft" | "high" | "standard";
 
@@ -61,13 +71,6 @@ export interface PresentationFlipExportConfig
 export type PresentationExportConfig =
   | PresentationFlipExportConfig
   | PresentationSpinExportConfig;
-
-export interface PresentationExportOption {
-  extension: string;
-  format: PresentationExportFormat;
-  label: string;
-  mimeType: string;
-}
 
 export interface PresentationQualityOption {
   formatScale: number;
@@ -213,21 +216,6 @@ export const DEFAULT_PRESENTATION_QUALITY: PresentationExportQuality =
   "standard";
 export const DEFAULT_PRESENTATION_SCALE = 0.88;
 
-export const PRESENTATION_EXPORT_OPTIONS: PresentationExportOption[] = [
-  {
-    extension: "mov",
-    format: "mov",
-    label: "MOV",
-    mimeType: "video/quicktime",
-  },
-  {
-    extension: "gif",
-    format: "gif",
-    label: "GIF",
-    mimeType: "image/gif",
-  },
-];
-
 export const PRESENTATION_QUALITY_OPTIONS: PresentationQualityOption[] = [
   {
     formatScale: 1,
@@ -271,20 +259,6 @@ export const PRESENTATION_FRAME_RATE_OPTIONS: PresentationFrameRateOption[] = [
     label: "60 fps",
   },
 ];
-
-export function getPresentationExportOption(
-  format: PresentationExportFormat,
-): PresentationExportOption {
-  const option = PRESENTATION_EXPORT_OPTIONS.find(
-    (candidate) => candidate.format === format,
-  );
-
-  if (!option) {
-    throw new Error(`Unsupported presentation export format: ${format}`);
-  }
-
-  return option;
-}
 
 export function getPresentationQualityOption(
   quality: PresentationExportQuality,

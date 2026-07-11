@@ -341,7 +341,6 @@ function PresentationPreview({
             alpha: true,
             antialias: true,
             premultipliedAlpha: false,
-            preserveDrawingBuffer: true,
           }}
           style={{ height: "100%", width: "100%" }}
         >

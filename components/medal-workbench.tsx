@@ -24,6 +24,8 @@ import {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent,
   PointerEvent,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -34,7 +36,6 @@ import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { ModelPreview } from "@/components/model-preview";
-import { PresentationModeDialog } from "@/components/presentation-mode-dialog";
 import {
   DEFAULT_FILE_NAME,
   DEFAULT_SETTINGS,
@@ -45,7 +46,7 @@ import {
   downloadBlob,
   getModelExportOption,
   type ModelExportFormat,
-} from "@/lib/export-model";
+} from "@/lib/model-export-options";
 import { enqueueModelExport } from "@/lib/export-queue";
 import { MATERIAL_PRESETS } from "@/lib/materials";
 import { getShapeLabel, getSvgColor, resolveShapeSettings } from "@/lib/shape-settings";
@@ -72,6 +73,12 @@ import type {
   WorkDocument,
   WorkSnapshot,
 } from "@/lib/types";
+
+const PresentationModeDialog = lazy(() =>
+  import("@/components/presentation-mode-dialog").then((module) => ({
+    default: module.PresentationModeDialog,
+  })),
+);
 
 interface SegmentOption<T extends string> {
   label: string;
@@ -696,14 +703,18 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     ],
   );
 
-  const saveCurrentWork = useCallback(async (quiet = false, titleOverride?: string) => {
+  const saveCurrentWork = useCallback(async (
+    quiet = false,
+    titleOverride?: string,
+    refreshSnapshot = true,
+  ) => {
     let document = createCurrentWorkDocument(
       createTimestamp(),
       workMeta.snapshot,
       titleOverride,
     );
 
-    if (needsSnapshot(document)) {
+    if (refreshSnapshot && needsSnapshot(document)) {
       try {
         const snapshot = await generateWorkSnapshot(document);
         document = {
@@ -1345,7 +1356,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     setIsAutoSaveAnimating(true);
 
     try {
-      await saveCurrentWork(true);
+      await saveCurrentWork(true, undefined, false);
       setStatus("Auto saved");
     } catch {
       setStatus("Auto save failed");
@@ -1640,14 +1651,16 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       </header>
 
       {isPresentationOpen ? (
-        <PresentationModeDialog
-          disabled={isBusy}
-          fileStem={getFileStem(fileName)}
-          onClose={() => setIsPresentationOpen(false)}
-          onStatus={setStatus}
-          settings={settings}
-          svgText={svgText}
-        />
+        <Suspense fallback={null}>
+          <PresentationModeDialog
+            disabled={isBusy}
+            fileStem={getFileStem(fileName)}
+            onClose={() => setIsPresentationOpen(false)}
+            onStatus={setStatus}
+            settings={settings}
+            svgText={svgText}
+          />
+        </Suspense>
       ) : null}
 
       <main className="workspace">

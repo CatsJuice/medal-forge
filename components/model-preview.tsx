@@ -3,7 +3,12 @@
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo } from "react";
-import { buildMedalGroup, disposeObject3D } from "@/lib/model-builder";
+import { DEFAULT_SETTINGS } from "@/lib/defaults";
+import {
+  buildMedalGroup,
+  disposeObject3D,
+  updateMedalGroupHighlight,
+} from "@/lib/model-builder";
 import {
   HOME_PREVIEW_ROTATION_X,
   HOME_PREVIEW_ROTATION_Y,
@@ -21,10 +26,16 @@ function MedalModel({
   settings,
   highlightedPathIndex,
 }: ModelPreviewProps) {
+  const invalidate = useThree((state) => state.invalidate);
   const group = useMemo(
-    () => buildMedalGroup(svgText, settings, highlightedPathIndex),
-    [highlightedPathIndex, settings, svgText],
+    () => buildMedalGroup(svgText, settings),
+    [settings, svgText],
   );
+
+  useEffect(() => {
+    updateMedalGroupHighlight(group, highlightedPathIndex);
+    invalidate();
+  }, [group, highlightedPathIndex, invalidate]);
 
   useEffect(() => {
     return () => disposeObject3D(group);
@@ -75,12 +86,33 @@ function FloorGrid() {
 }
 
 export function ModelPreview(props: ModelPreviewProps) {
+  const modelSettings = useMemo<MedalSettings>(
+    () => ({
+      modelSize: props.settings.modelSize,
+      canvas: DEFAULT_SETTINGS.canvas,
+      dome: props.settings.dome,
+      quality: props.settings.quality,
+      shapeSettings: props.settings.shapeSettings,
+    }),
+    [
+      props.settings.dome,
+      props.settings.modelSize,
+      props.settings.quality,
+      props.settings.shapeSettings,
+    ],
+  );
+  const shadowKey = useMemo(
+    () => `${props.svgText}\n${JSON.stringify(modelSettings)}`,
+    [modelSettings, props.svgText],
+  );
+
   return (
     <div className="canvas-wrap">
       <Canvas
         camera={{ position: [0, -7, 5.2], fov: 38 }}
         dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        frameloop="demand"
+        gl={{ antialias: true }}
         resize={{ offsetSize: true }}
         shadows={props.settings.canvas.showShadows}
         style={{ height: "100%", width: "100%" }}
@@ -95,11 +127,13 @@ export function ModelPreview(props: ModelPreviewProps) {
         <Suspense fallback={null}>
           <CanvasResizer />
           <group rotation={[HOME_PREVIEW_ROTATION_X, HOME_PREVIEW_ROTATION_Y, 0]}>
-            <MedalModel {...props} />
+            <MedalModel {...props} settings={modelSettings} />
           </group>
           <Environment preset="city" />
           {props.settings.canvas.showShadows ? (
             <ContactShadows
+              frames={1}
+              key={shadowKey}
               opacity={0.34}
               position={[0, 0, -0.54]}
               scale={8}

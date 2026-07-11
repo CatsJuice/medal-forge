@@ -1,4 +1,4 @@
-const APP_VERSION = "2026-06-28-v5";
+const APP_VERSION = "2026-07-11-v6";
 const CORE_CACHE = `medal-forge-core-${APP_VERSION}`;
 const RUNTIME_CACHE = `medal-forge-runtime-${APP_VERSION}`;
 const PRECACHE_MESSAGE_TYPE = "MEDAL_FORGE_PRECACHE_URLS";
@@ -7,15 +7,6 @@ const LEGACY_EXPORT_PATH_PREFIXES = ["/api/ffmpeg-core/", "/ffmpeg/"];
 const CORE_ASSETS = [
   "/",
   "/offline.html",
-  "/material-previews/aged-silver.svg",
-  "/material-previews/blackened-steel.svg",
-  "/material-previews/brushed-gold.svg",
-  "/material-previews/copper.svg",
-  "/material-previews/matte-polymer.svg",
-  "/material-previews/white-ceramic.svg",
-  "/openusd/openusd_pxr_wasm.js",
-  "/openusd/openusd_pxr_wasm.wasm",
-  "/vendor/prores-encoder.esm.js",
 ];
 
 function isSameOrigin(url) {
@@ -198,9 +189,15 @@ async function precacheUrls(urls) {
       }
 
       const request = new Request(`${url.pathname}${url.search}`, {
-        cache: "reload",
+        cache: "default",
         credentials: "same-origin",
       });
+      const cached = await cache.match(request);
+
+      if (cached) {
+        return;
+      }
+
       const response = await fetch(request);
 
       if (isCacheableResponse(response)) {

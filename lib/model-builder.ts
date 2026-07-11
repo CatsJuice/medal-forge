@@ -664,6 +664,43 @@ function addHighlightOutline(mesh: THREE.Mesh) {
   mesh.add(outline);
 }
 
+export function updateMedalGroupHighlight(
+  group: THREE.Group,
+  highlightedPathIndex: number | null,
+) {
+  const outlines: THREE.LineSegments[] = [];
+  let highlightedMesh: THREE.Mesh | null = null;
+
+  group.traverse((child) => {
+    if (child instanceof THREE.LineSegments && child.name.endsWith("hover highlight")) {
+      outlines.push(child);
+      return;
+    }
+
+    if (
+      child instanceof THREE.Mesh &&
+      child.userData.pathIndex === highlightedPathIndex
+    ) {
+      highlightedMesh = child;
+    }
+  });
+
+  for (const outline of outlines) {
+    outline.removeFromParent();
+    outline.geometry.dispose();
+    const materials = Array.isArray(outline.material)
+      ? outline.material
+      : [outline.material];
+    for (const material of materials) {
+      material.dispose();
+    }
+  }
+
+  if (highlightedMesh) {
+    addHighlightOutline(highlightedMesh);
+  }
+}
+
 export function buildMedalGroup(
   svgText: string,
   settings: MedalSettings,

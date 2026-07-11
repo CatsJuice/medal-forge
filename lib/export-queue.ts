@@ -5,9 +5,9 @@ import {
   downloadBlob,
   getModelExportOption,
   type ModelExportFormat,
-} from "@/lib/export-model";
+} from "@/lib/model-export-options";
+import { getPresentationExportOption } from "@/lib/presentation-export-options";
 import {
-  getPresentationExportOption,
   type PresentationExportConfig,
   type PresentationExportFormat,
 } from "@/lib/presentation-export";
@@ -99,6 +99,7 @@ export interface ExportSaveFileHandle {
 }
 
 const MAX_FINISHED_ITEMS = 6;
+const MAX_COMPLETED_DOWNLOAD_BYTES = 256 * 1024 * 1024;
 
 const subscribers = new Set<() => void>();
 let snapshot: ExportQueueSnapshot = {
@@ -260,6 +261,7 @@ function startNextExport() {
   try {
     disposeWorker();
     ensureWorker().postMessage(request);
+    pendingPayloads.delete(next.id);
   } catch (error) {
     completeWithError(
       next.id,
@@ -288,11 +290,43 @@ function handleWorkerMessage(message: ExportWorkerMessage) {
 }
 
 function applyProgress(id: string, progress: ExportProgressUpdate) {
-  updateQueueItem(id, (item) => ({
-    ...item,
-    progress: Math.max(item.progress, Math.round(progress.progress * 100)),
-    statusText: progress.status,
-  }));
+  updateQueueItem(id, (item) => {
+    const nextProgress = Math.max(
+      item.progress,
+      Math.round(progress.progress * 100),
+    );
+
+    if (nextProgress === item.progress) {
+      return item;
+    }
+
+    return {
+      ...item,
+      progress: nextProgress,
+      statusText: progress.status,
+    };
+  });
+}
+
+function trimCompletedDownloadBytes() {
+  let totalBytes = 0;
+  const evictedIds = new Set<string>();
+
+  for (const download of completedDownloads.values()) {
+    totalBytes += download.blob.size;
+  }
+
+  for (const [id, download] of completedDownloads) {
+    if (totalBytes <= MAX_COMPLETED_DOWNLOAD_BYTES) {
+      break;
+    }
+
+    completedDownloads.delete(id);
+    totalBytes -= download.blob.size;
+    evictedIds.add(id);
+  }
+
+  return evictedIds;
 }
 
 async function completeWithResult(
@@ -327,6 +361,7 @@ async function completeWithResult(
 
   pendingPayloads.delete(id);
   saveHandles.delete(id);
+  const evictedDownloadIds = trimCompletedDownloadBytes();
   disposeWorker();
   setSnapshot((current) => ({
     activeId: current.activeId === id ? null : current.activeId,
@@ -335,13 +370,15 @@ async function completeWithResult(
         candidate.id === id
           ? {
               ...candidate,
-              canDownload: true,
+              canDownload: !evictedDownloadIds.has(id),
               progress: 100,
               sizeBytes,
               status: "completed",
               statusText,
             }
-          : candidate,
+          : evictedDownloadIds.has(candidate.id)
+            ? { ...candidate, canDownload: false }
+            : candidate,
       ),
     ),
   }));
@@ -363,6 +400,7 @@ async function writeBlobToSaveHandle(
 
 function completeWithError(id: string, error: string) {
   pendingPayloads.delete(id);
+  saveHandles.delete(id);
   disposeWorker();
   setSnapshot((current) => ({
     activeId: current.activeId === id ? null : current.activeId,

@@ -1,9 +1,18 @@
 "use client";
 
-import JSZip from "jszip";
-import { Box, Download, Eye, MoreHorizontal, Plus, Upload } from "lucide-react";
+import {
+  Box,
+  Download,
+  Eye,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Upload,
+} from "lucide-react";
 import {
   type ChangeEvent,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -16,12 +25,11 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
-import {
-  HomeLivePreviewLayer,
-  type HomeLivePreviewRect,
-  type HomeLivePreviewLayerHandle,
-  type HomeLivePreviewZoom,
-  type HomePreviewRotation,
+import type {
+  HomeLivePreviewRect,
+  HomeLivePreviewLayerHandle,
+  HomeLivePreviewZoom,
+  HomePreviewRotation,
 } from "@/components/home-live-preview-layer";
 import {
   DEFAULT_FILE_NAME,
@@ -33,10 +41,9 @@ import {
   downloadBlob,
   getModelExportOption,
   type ModelExportFormat,
-} from "@/lib/export-model";
+} from "@/lib/model-export-options";
 import { enqueueModelExport } from "@/lib/export-queue";
 import { waitForIdle } from "@/lib/idle";
-import { generateWorkSnapshot, needsSnapshot } from "@/lib/snapshot";
 import type { SavedWorkSummary, WorkDocument } from "@/lib/types";
 import {
   createWorkDocument,
@@ -57,6 +64,12 @@ import {
   listWorkDocuments,
   saveWorkDocument,
 } from "@/lib/work-storage";
+
+const HomeLivePreviewLayer = lazy(() =>
+  import("@/components/home-live-preview-layer").then((module) => ({
+    default: module.HomeLivePreviewLayer,
+  })),
+);
 
 const CARD_SPACING_X = 360;
 const CARD_SPACING_Y = 360;
@@ -218,6 +231,7 @@ export function WorkspaceHome() {
   const viewFrameRef = useRef<number | null>(null);
   const viewCommitTimerRef = useRef<number | null>(null);
   const livePreviewZoomTimerRef = useRef<number | null>(null);
+  const snapshotVersionsRef = useRef<Record<string, string>>({});
   const livePreviewVersionsRef = useRef<Record<string, string>>({});
   const dragRef = useRef<{
     pointerId: number;
@@ -510,8 +524,16 @@ export function WorkspaceHome() {
         .slice()
         .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 
+      // Let the workspace paint and become interactive before loading Three.js
+      // snapshot code or creating a background WebGL context.
+      await wait(1500);
+
       for (const work of orderedWorks) {
         if (!active) {
+          continue;
+        }
+
+        if (snapshotVersionsRef.current[work.id] === work.updatedAt) {
           continue;
         }
 
@@ -522,7 +544,15 @@ export function WorkspaceHome() {
           continue;
         }
 
+        const { generateWorkSnapshot, needsSnapshot } = await import(
+          "@/lib/snapshot"
+        );
+        if (!active) {
+          return;
+        }
+
         if (!needsSnapshot(document)) {
+          snapshotVersionsRef.current[work.id] = work.updatedAt;
           continue;
         }
 
@@ -540,6 +570,7 @@ export function WorkspaceHome() {
           },
         };
         await saveWorkDocument(nextDocument);
+        snapshotVersionsRef.current[work.id] = work.updatedAt;
 
         const asset = getPrimarySvgAsset(nextDocument);
         setWorks((current) =>
@@ -852,6 +883,7 @@ export function WorkspaceHome() {
   }
 
   async function importWorkDocumentsFromZipBlob(blob: Blob) {
+    const { default: JSZip } = await import("jszip");
     const zip = await JSZip.loadAsync(blob);
     let importedCount = 0;
     let skippedCount = 0;
@@ -888,7 +920,7 @@ export function WorkspaceHome() {
     setIsImportingShowcase(true);
 
     try {
-      const response = await fetch("/api/showcase");
+      const response = await fetch("/showcase/medal-forge-works.zip");
 
       if (!response.ok) {
         throw new Error(`Showcase import failed with ${response.status}`);
@@ -914,6 +946,8 @@ export function WorkspaceHome() {
 
   async function exportAllWorkJson() {
     setOpenMenuId(null);
+    const [{ default: JSZip }, { generateWorkSnapshot, needsSnapshot }] =
+      await Promise.all([import("jszip"), import("@/lib/snapshot")]);
     const documents = await listWorkDocuments();
     const zip = new JSZip();
     const usedNames = new Set<string>();
@@ -1058,6 +1092,7 @@ export function WorkspaceHome() {
       return;
     }
 
+    const { generateWorkSnapshot, needsSnapshot } = await import("@/lib/snapshot");
     let nextDocument = document;
     if (needsSnapshot(document)) {
       try {
@@ -1165,15 +1200,17 @@ export function WorkspaceHome() {
     >
       <div className="home-backdrop" aria-hidden="true" />
       {isLivePreviewEnabled ? (
-        <HomeLivePreviewLayer
-          documents={livePreviewDocuments}
-          onReady={markLivePreviewReady}
-          preview={livePreviewZoom}
-          ref={livePreviewLayerRef}
-          rotations={livePreviewRotations}
-          viewportRef={viewportRef}
-          works={positionedWorks}
-        />
+        <Suspense fallback={null}>
+          <HomeLivePreviewLayer
+            documents={livePreviewDocuments}
+            onReady={markLivePreviewReady}
+            preview={livePreviewZoom}
+            ref={livePreviewLayerRef}
+            rotations={livePreviewRotations}
+            viewportRef={viewportRef}
+            works={positionedWorks}
+          />
+        </Suspense>
       ) : null}
       <div className="home-canvas">
         <div
@@ -1269,28 +1306,46 @@ export function WorkspaceHome() {
               {isLivePreviewEnabled &&
               liveDocument &&
               !loadingLivePreviews[work.id] ? (
-                <button
-                  aria-label={`Preview ${work.title}`}
-                  className="work-preview-zoom-trigger"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openLivePreviewZoom(work.id);
-                  }}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openLivePreviewZoom(work.id);
-                  }}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openLivePreviewZoom(work.id);
-                  }}
-                  type="button"
-                >
-                  <Eye size={16} />
-                </button>
+                <>
+                  <button
+                    aria-label={`Preview ${work.title}`}
+                    className="work-preview-zoom-trigger"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openLivePreviewZoom(work.id);
+                    }}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openLivePreviewZoom(work.id);
+                    }}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openLivePreviewZoom(work.id);
+                    }}
+                    type="button"
+                  >
+                    <Eye size={16} />
+                  </button>
+                  <button
+                    aria-label={`Edit ${work.title}`}
+                    className="work-edit-trigger"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      router.push(`/work/${work.id}`);
+                    }}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }}
+                    type="button"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </>
               ) : null}
               <button
                 aria-label={`Open menu for ${work.title}`}

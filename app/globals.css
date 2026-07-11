@@ -1857,18 +1857,41 @@ button {
   color: rgb(255 255 255 / 82%);
   cursor: pointer;
   opacity: 0;
-  pointer-events: auto;
+  pointer-events: none;
   transition:
     background 160ms ease,
     opacity 160ms ease;
 }
 
-.work-card:hover .work-preview-zoom-trigger {
+.work-edit-trigger {
+  position: absolute;
+  top: 8px;
+  left: 46px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(255 255 255 / 82%);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    background 160ms ease,
+    opacity 160ms ease;
+}
+
+.work-card:hover .work-preview-zoom-trigger,
+.work-card:hover .work-edit-trigger {
   opacity: 1;
   pointer-events: auto;
 }
 
-.work-preview-zoom-trigger:hover {
+.work-preview-zoom-trigger:hover,
+.work-edit-trigger:hover {
   background: rgb(255 255 255 / 14%);
   opacity: 1;
 }
@@ -1877,6 +1900,21 @@ button {
 .work-card.menu-open .work-menu-trigger {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: none) {
+  .work-menu-trigger,
+  .work-preview-zoom-trigger,
+  .work-edit-trigger {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .work-menu-trigger,
+  .work-preview-zoom-trigger,
+  .work-edit-trigger {
+    background: rgb(0 0 0 / 20%);
+  }
 }
 
 .work-menu-trigger:hover,
