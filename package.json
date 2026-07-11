@@ -6,7 +6,8 @@
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint && node scripts/check-design-system.mjs",
+    "check:design-system": "node scripts/check-design-system.mjs"
   },
   "keywords": [],
   "author": "",

@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  CSSProperties,
   Suspense,
   useEffect,
   useMemo,
@@ -18,6 +17,18 @@ import {
   useState,
 } from "react";
 import * as THREE from "three";
+import {
+  Button,
+  FieldGrid,
+  FieldRow,
+  InspectorCard,
+  InspectorSection,
+  InspectorStack,
+  InspectorSummary,
+  NumberField,
+  SegmentedControl,
+  Select,
+} from "@/components/ui/inspector";
 import { buildMedalGroup, disposeObject3D } from "@/lib/model-builder";
 import {
   DEFAULT_PRESENTATION_DURATION_SECONDS,
@@ -88,17 +99,6 @@ interface PresentationSavePickerWindow extends Window {
   }) => Promise<ExportSaveFileHandle>;
 }
 
-interface NumberFieldProps {
-  ariaLabel?: string;
-  label: string;
-  max?: number;
-  min?: number;
-  onChange: (value: number) => void;
-  step?: number;
-  unit?: string;
-  value: number;
-}
-
 const MODE_OPTIONS: Array<{ label: string; value: PresentationMode }> = [
   {
     label: "Rotate",
@@ -145,42 +145,6 @@ const SPIN_ANIMATION_MODE_OPTIONS: Array<{
 const PRESENTATION_DIALOG_EXIT_MS = 260;
 const PRESENTATION_PREVIEW_FRAME_PADDING = 48;
 
-function NumberField({
-  ariaLabel,
-  label,
-  max,
-  min,
-  onChange,
-  step = 1,
-  unit,
-  value,
-}: NumberFieldProps) {
-  return (
-    <label className="presentation-control-row">
-      <span>{label}</span>
-      <span className="presentation-number-field">
-        <input
-          aria-label={ariaLabel}
-          inputMode="decimal"
-          max={max}
-          min={min}
-          onChange={(event) => {
-            const nextValue = Number(event.target.value);
-
-            if (Number.isFinite(nextValue)) {
-              onChange(nextValue);
-            }
-          }}
-          step={step}
-          type="number"
-          value={value}
-        />
-        {unit ? <small>{unit}</small> : null}
-      </span>
-    </label>
-  );
-}
-
 function ScaleControl({
   label,
   onChange,
@@ -193,8 +157,7 @@ function ScaleControl({
   const percent = Math.round(value * 100);
 
   return (
-    <label className="presentation-control-row presentation-scale-control">
-      <span>{label}</span>
+    <FieldRow label={label}>
       <span className="presentation-scale-field">
         <input
           aria-label={`${label} percentage`}
@@ -207,7 +170,7 @@ function ScaleControl({
         />
         <small>{percent}%</small>
       </span>
-    </label>
+    </FieldRow>
   );
 }
 
@@ -366,37 +329,6 @@ function PresentationPreview({
         </Canvas>
         <div aria-hidden="true" className="presentation-export-boundary" />
       </div>
-    </div>
-  );
-}
-
-function ModeSegmented({
-  onChange,
-  value,
-}: {
-  onChange: (value: PresentationMode) => void;
-  value: PresentationMode;
-}) {
-  return (
-    <div
-      className="presentation-mode-segmented"
-      style={{ "--segments": MODE_OPTIONS.length } as CSSProperties}
-    >
-      {MODE_OPTIONS.map((option) => (
-        <button
-          className={option.value === value ? "active" : ""}
-          key={option.value}
-          onClick={() => onChange(option.value)}
-          type="button"
-        >
-          {option.value === "spin" ? (
-            <RotateCcw size={14} />
-          ) : (
-            <Play size={14} />
-          )}
-          <span>{option.label}</span>
-        </button>
-      ))}
     </div>
   );
 }
@@ -664,15 +596,16 @@ export function PresentationModeDialog({
             <Play size={15} />
             <span>Presentation Mode</span>
           </div>
-          <button
+          <Button
             aria-label="Close presentation mode"
-            className="icon-button presentation-close"
+            className="presentation-close"
             onClick={requestClose}
             title="Close"
             type="button"
+            variant="icon"
           >
             <X size={16} />
-          </button>
+          </Button>
         </header>
 
         <div className="presentation-dialog-body">
@@ -683,30 +616,37 @@ export function PresentationModeDialog({
           />
 
           <aside className="presentation-controls-panel">
-            <section className="presentation-section">
-              <div className="presentation-section-title">
-                <SlidersHorizontal size={14} />
-                <span>Mode</span>
-              </div>
-              <ModeSegmented onChange={setMode} value={mode} />
-            </section>
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Mode">
+              <SegmentedControl
+                onChange={setMode}
+                options={MODE_OPTIONS.map((option) => ({
+                  ...option,
+                  icon:
+                    option.value === "spin" ? (
+                      <RotateCcw key="rotate" size={14} />
+                    ) : (
+                      <Play key="flip" size={14} />
+                    ),
+                }))}
+                value={mode}
+              />
+            </InspectorSection>
 
-            <section className="presentation-section">
-              <div className="presentation-section-title action-title">
-                <span>
-                  <SlidersHorizontal size={14} />
-                  <span>{mode === "spin" ? "Rotation" : "Flip"}</span>
-                </span>
-                <button
-                  className="mini-action"
+            <InspectorSection
+              action={
+                <Button
+                  variant="secondary"
                   onClick={resetCurrentMode}
                   type="button"
                 >
                   <RotateCcw size={12} />
                   Reset
-                </button>
-              </div>
-              <div className="presentation-control-stack">
+                </Button>
+              }
+              icon={<SlidersHorizontal size={14} />}
+              title={mode === "spin" ? "Rotation" : "Flip"}
+            >
+              <InspectorStack>
                 <ScaleControl
                   label="Scale"
                   onChange={updateActiveScale}
@@ -714,11 +654,8 @@ export function PresentationModeDialog({
                 />
                 {mode === "spin" ? (
                   <>
-                    <div className="presentation-angle-group">
-                      <span className="presentation-angle-group-title">
-                        Initial angle
-                      </span>
-                      <div className="presentation-angle-grid">
+                    <InspectorCard title="Starting orientation">
+                      <FieldGrid>
                         <NumberField
                           ariaLabel="Rotate initial X angle"
                           label="X"
@@ -749,24 +686,16 @@ export function PresentationModeDialog({
                           unit="deg"
                           value={spinStartAngles.z}
                         />
-                      </div>
-                    </div>
+                      </FieldGrid>
+                    </InspectorCard>
                     {SPIN_AXIS_OPTIONS.map((axisOption) => {
                       const axisAnimation =
                         spinAxisAnimations[axisOption.value];
 
                       return (
-                        <div
-                          className="presentation-angle-group"
-                          key={axisOption.value}
-                        >
-                          <span className="presentation-angle-group-title">
-                            {axisOption.label}
-                          </span>
-                          <label className="presentation-control-row">
-                            <span>Motion</span>
-                            <select
-                              className="presentation-select"
+                        <InspectorCard key={axisOption.value} title={axisOption.label}>
+                          <FieldRow label="Motion">
+                            <Select
                               onChange={(event) =>
                                 updateSpinAxisAnimation(axisOption.value, {
                                   mode: event.target
@@ -780,8 +709,8 @@ export function PresentationModeDialog({
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
-                          </label>
+                            </Select>
+                          </FieldRow>
                           {axisAnimation.mode === "linear" ? (
                             <NumberField
                               ariaLabel={`${axisOption.label} linear speed`}
@@ -798,7 +727,7 @@ export function PresentationModeDialog({
                               value={axisAnimation.speedDegPerSecond}
                             />
                           ) : (
-                            <div className="presentation-angle-grid">
+                            <FieldGrid>
                               <NumberField
                                 ariaLabel={`${axisOption.label} sine amplitude`}
                                 label="Amplitude"
@@ -827,9 +756,9 @@ export function PresentationModeDialog({
                                 unit="Hz"
                                 value={axisAnimation.frequencyHz}
                               />
-                            </div>
+                            </FieldGrid>
                           )}
-                        </div>
+                        </InspectorCard>
                       );
                     })}
                   </>
@@ -854,11 +783,8 @@ export function PresentationModeDialog({
                       unit="s"
                       value={flipPlaybackInterval}
                     />
-                    <div className="presentation-angle-group">
-                      <span className="presentation-angle-group-title">
-                        Initial angle
-                      </span>
-                      <div className="presentation-angle-grid">
+                    <InspectorCard title="Starting orientation">
+                      <FieldGrid>
                         <NumberField
                           ariaLabel="Initial X angle"
                           label="X"
@@ -889,13 +815,10 @@ export function PresentationModeDialog({
                           unit="deg"
                           value={flipStartAngles.z}
                         />
-                      </div>
-                    </div>
-                    <div className="presentation-angle-group">
-                      <span className="presentation-angle-group-title">
-                        Final angle
-                      </span>
-                      <div className="presentation-angle-grid">
+                      </FieldGrid>
+                    </InspectorCard>
+                    <InspectorCard title="Ending orientation">
+                      <FieldGrid>
                         <NumberField
                           ariaLabel="Final X angle"
                           label="X"
@@ -926,38 +849,23 @@ export function PresentationModeDialog({
                           unit="deg"
                           value={flipEndAngles.z}
                         />
-                      </div>
-                    </div>
+                      </FieldGrid>
+                    </InspectorCard>
                   </>
                 )}
-              </div>
-            </section>
+              </InspectorStack>
+            </InspectorSection>
 
-            <section className="presentation-section">
-              <div className="presentation-section-title">
-                <Download size={14} />
-                <span>Export</span>
-              </div>
-              <div className="presentation-control-stack">
-                <div
-                  className="presentation-format-grid"
-                  style={
-                    {
-                      "--segments": PRESENTATION_EXPORT_OPTIONS.length,
-                    } as CSSProperties
-                  }
-                >
-                  {PRESENTATION_EXPORT_OPTIONS.map((option) => (
-                    <button
-                      className={option.format === format ? "active" : ""}
-                      key={option.format}
-                      onClick={() => updateFormat(option.format)}
-                      type="button"
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
+            <InspectorSection icon={<Download size={14} />} title="Export">
+              <InspectorStack>
+                <SegmentedControl
+                  onChange={updateFormat}
+                  options={PRESENTATION_EXPORT_OPTIONS.map((option) => ({
+                    label: option.label,
+                    value: option.format,
+                  }))}
+                  value={format}
+                />
                 <NumberField
                   label="Duration"
                   max={12}
@@ -967,10 +875,8 @@ export function PresentationModeDialog({
                   unit="s"
                   value={durationSeconds}
                 />
-                <label className="presentation-control-row">
-                  <span>Quality</span>
-                  <select
-                    className="presentation-select"
+                <FieldRow label="Quality">
+                  <Select
                     onChange={(event) =>
                       setQuality(
                         event.target.value as PresentationExportQuality,
@@ -983,12 +889,10 @@ export function PresentationModeDialog({
                         {option.label} - {option.size}px
                       </option>
                     ))}
-                  </select>
-                </label>
-                <label className="presentation-control-row">
-                  <span>Frame rate</span>
-                  <select
-                    className="presentation-select"
+                  </Select>
+                </FieldRow>
+                <FieldRow label="Frame rate">
+                  <Select
                     onChange={(event) =>
                       setFrameRate(
                         Number(event.target.value) as PresentationFrameRate,
@@ -1001,26 +905,27 @@ export function PresentationModeDialog({
                         {option.label}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <div className="presentation-export-summary">
+                  </Select>
+                </FieldRow>
+                <InspectorSummary>
                   {qualityOption.size}px square - {compatibleFrameRate}fps -
                   transparent
                   {estimatedMovSize
                     ? ` - ~${formatByteSize(estimatedMovSize)} ProRes MOV`
                     : ""}
-                </div>
-                <button
-                  className="text-button primary presentation-export-button"
+                </InspectorSummary>
+                <Button
                   disabled={disabled}
+                  fullWidth
                   onClick={queueExport}
                   type="button"
+                  variant="primary"
                 >
                   <Download size={16} />
                   Queue {formatOption.label}
-                </button>
-              </div>
-            </section>
+                </Button>
+              </InspectorStack>
+            </InspectorSection>
           </aside>
         </div>
       </div>

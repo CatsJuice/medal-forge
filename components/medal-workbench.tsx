@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Check,
-  ChevronDown,
   Download,
   Eye,
   EyeOff,
@@ -10,16 +8,17 @@ import {
   Home,
   Layers3,
   LoaderCircle,
+  Moon,
   Palette,
   Play,
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Sun,
   Upload,
 } from "lucide-react";
 import {
   ChangeEvent,
-  CSSProperties,
   DragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent,
@@ -37,6 +36,17 @@ import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { ModelPreview } from "@/components/model-preview";
 import {
+  Button,
+  InspectorSection,
+  InspectorStack,
+  Select,
+} from "@/components/ui/inspector";
+import { MaterialSelect } from "@/components/ui/material-select";
+import {
+  NumberControl,
+  RangeControl,
+} from "@/components/ui/scrubbable-number-field";
+import {
   DEFAULT_FILE_NAME,
   DEFAULT_SETTINGS,
   DEFAULT_SVG,
@@ -48,7 +58,6 @@ import {
   type ModelExportFormat,
 } from "@/lib/model-export-options";
 import { enqueueModelExport } from "@/lib/export-queue";
-import { MATERIAL_PRESETS } from "@/lib/materials";
 import { getShapeLabel, getSvgColor, resolveShapeSettings } from "@/lib/shape-settings";
 import { summarizeSvgPaths } from "@/lib/svg-summary";
 import {
@@ -63,7 +72,6 @@ import { requestIdleTask } from "@/lib/idle";
 import type {
   CanvasSettings,
   DomeSettings,
-  MaterialId,
   MedalSettings,
   ModelQualitySettings,
   ShapeSettingsPatch,
@@ -79,457 +87,6 @@ const PresentationModeDialog = lazy(() =>
     default: module.PresentationModeDialog,
   })),
 );
-
-interface SegmentOption<T extends string> {
-  label: string;
-  value: T;
-}
-
-interface SegmentedControlProps<T extends string> {
-  value: T;
-  options: SegmentOption<T>[];
-  onChange: (value: T) => void;
-}
-
-function SegmentedControl<T extends string>({
-  value,
-  options,
-  onChange,
-}: SegmentedControlProps<T>) {
-  return (
-    <div
-      className="segmented"
-      style={{ "--segments": options.length } as CSSProperties}
-    >
-      {options.map((option) => (
-        <button
-          className={option.value === value ? "segment active" : "segment"}
-          key={option.value}
-          onClick={() => onChange(option.value)}
-          type="button"
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-interface RangeControlProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-  onChange: (value: number) => void;
-}
-
-function getNumericPrecision(step: number) {
-  if (step >= 1) {
-    return 0;
-  }
-
-  return step < 0.01 ? 3 : 2;
-}
-
-function formatNumericValue(value: number, step: number) {
-  if (!Number.isFinite(value)) {
-    return "";
-  }
-
-  return value.toFixed(getNumericPrecision(step));
-}
-
-function clampNumericValue(value: number, min?: number, max?: number) {
-  let nextValue = value;
-
-  if (typeof min === "number") {
-    nextValue = Math.max(min, nextValue);
-  }
-
-  if (typeof max === "number") {
-    nextValue = Math.min(max, nextValue);
-  }
-
-  return nextValue;
-}
-
-function normalizeNumericValue(
-  value: number,
-  step: number,
-  min?: number,
-  max?: number,
-) {
-  const base = typeof min === "number" ? min : 0;
-  const precision = getNumericPrecision(step) + 2;
-  const stepped =
-    step > 0 ? Math.round((value - base) / step) * step + base : value;
-
-  return clampNumericValue(Number(stepped.toFixed(precision)), min, max);
-}
-
-function getNumericDragDelta(
-  movementX: number,
-  step: number,
-  min?: number,
-  max?: number,
-) {
-  if (typeof min === "number" && typeof max === "number" && max > min) {
-    return (movementX / 180) * (max - min);
-  }
-
-  return movementX * step;
-}
-
-interface NumericFieldProps {
-  value: number;
-  min?: number;
-  max?: number;
-  step: number;
-  unit?: string;
-  onChange: (value: number) => void;
-}
-
-function NumericField({
-  value,
-  min,
-  max,
-  step,
-  unit,
-  onChange,
-}: NumericFieldProps) {
-  const [draft, setDraft] = useState(() => formatNumericValue(value, step));
-  const [isEditing, setIsEditing] = useState(false);
-  const valueRef = useRef(value);
-  const onChangeRef = useRef(onChange);
-  const dragCleanupRef = useRef<() => void>(() => undefined);
-
-  useEffect(() => {
-    valueRef.current = value;
-  }, [value]);
-
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    return () => {
-      dragCleanupRef.current();
-    };
-  }, []);
-
-  function commitDraft() {
-    const nextValue = Number(draft);
-
-    setIsEditing(false);
-
-    if (!Number.isFinite(nextValue)) {
-      return;
-    }
-
-    const normalized = normalizeNumericValue(nextValue, step, min, max);
-    valueRef.current = normalized;
-    onChangeRef.current(normalized);
-  }
-
-  function cancelDraft() {
-    setIsEditing(false);
-  }
-
-  function startDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0) {
-      return;
-    }
-
-    event.preventDefault();
-    dragCleanupRef.current();
-
-    const target = event.currentTarget;
-    let isActive = true;
-
-    const cleanup = (exitPointerLock = true) => {
-      if (!isActive) {
-        return;
-      }
-
-      isActive = false;
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.removeEventListener("pointerlockchange", handlePointerLockChange);
-
-      if (exitPointerLock && document.pointerLockElement === target) {
-        document.exitPointerLock();
-      }
-
-      dragCleanupRef.current = () => undefined;
-    };
-
-    const handleMouseMove = (mouseEvent: globalThis.MouseEvent) => {
-      const delta = getNumericDragDelta(mouseEvent.movementX, step, min, max);
-      const nextValue = normalizeNumericValue(
-        valueRef.current + delta,
-        step,
-        min,
-        max,
-      );
-
-      if (nextValue === valueRef.current) {
-        return;
-      }
-
-      valueRef.current = nextValue;
-      onChangeRef.current(nextValue);
-    };
-
-    const handleMouseUp = () => cleanup(true);
-
-    const handlePointerLockChange = () => {
-      if (document.pointerLockElement !== target) {
-        cleanup(false);
-      }
-    };
-
-    dragCleanupRef.current = cleanup;
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp, { once: true });
-    document.addEventListener("pointerlockchange", handlePointerLockChange);
-
-    try {
-      target.requestPointerLock();
-    } catch {
-      // Pointer lock can fail in restricted browser contexts; document drag still works.
-    }
-  }
-
-  return (
-    <span className="numeric-field">
-      <button
-        aria-label="Drag value"
-        className="numeric-drag-zone"
-        onPointerDown={startDrag}
-        type="button"
-      />
-      <span className="numeric-input-wrap">
-        <input
-          className="numeric-input"
-          inputMode="decimal"
-          onBlur={commitDraft}
-          onChange={(event) => setDraft(event.target.value)}
-          onFocus={(event) => {
-            setDraft(formatNumericValue(valueRef.current, step));
-            setIsEditing(true);
-            event.currentTarget.select();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-
-            if (event.key === "Escape") {
-              event.preventDefault();
-              cancelDraft();
-              event.currentTarget.blur();
-            }
-          }}
-          spellCheck={false}
-          value={isEditing ? draft : formatNumericValue(value, step)}
-        />
-        {unit ? <span className="numeric-unit">{unit}</span> : null}
-      </span>
-      <button
-        aria-label="Drag value"
-        className="numeric-drag-zone"
-        onPointerDown={startDrag}
-        type="button"
-      />
-    </span>
-  );
-}
-
-function RangeControl({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit = "",
-  onChange,
-}: RangeControlProps) {
-  return (
-    <label className="control-row">
-      <span className="label-line">
-        <span>{label}</span>
-      </span>
-      <NumericField
-        max={max}
-        min={min}
-        onChange={onChange}
-        step={step}
-        unit={unit}
-        value={value}
-      />
-    </label>
-  );
-}
-
-interface NumberControlProps {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (value: number) => void;
-  onReset?: () => void;
-}
-
-function NumberControl({
-  label,
-  value,
-  min,
-  max,
-  step = 0.1,
-  onChange,
-  onReset,
-}: NumberControlProps) {
-  return (
-    <label className="control-row">
-      <span className="label-line">
-        <span>{label}</span>
-      </span>
-      <span className={onReset ? "control-field with-reset" : "control-field"}>
-        <NumericField
-          max={max}
-          min={min}
-          onChange={onChange}
-          step={step}
-          value={Number.isFinite(value) ? value : 0}
-        />
-        {onReset ? (
-          <button className="mini-action" onClick={onReset} type="button">
-            <RotateCcw size={12} />
-            Reset
-          </button>
-        ) : null}
-      </span>
-    </label>
-  );
-}
-
-interface MaterialSelectProps {
-  label: string;
-  value: MaterialId;
-  onChange: (value: MaterialId) => void;
-}
-
-function MaterialPreview({ src }: { src: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="material-preview"
-      style={{ "--material-preview-src": `url(${src})` } as CSSProperties}
-    />
-  );
-}
-
-function MaterialSelect({ label, value, onChange }: MaterialSelectProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const selectedMaterial =
-    MATERIAL_PRESETS.find((material) => material.id === value) ??
-    MATERIAL_PRESETS[0];
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    function handlePointerDown(event: globalThis.PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        rootRef.current?.contains(event.target)
-      ) {
-        return;
-      }
-
-      setIsOpen(false);
-    }
-
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen]);
-
-  return (
-    <div className="control-row">
-      <span className="label-line">
-        <span>{label}</span>
-      </span>
-      <div className="material-select" ref={rootRef}>
-        <button
-          aria-expanded={isOpen}
-          aria-haspopup="listbox"
-          className="material-select-trigger"
-          onClick={() => setIsOpen((current) => !current)}
-          type="button"
-        >
-          <MaterialPreview src={selectedMaterial.previewSrc} />
-          <span className="material-select-name">{selectedMaterial.name}</span>
-          <ChevronDown
-            className={isOpen ? "material-select-chevron open" : "material-select-chevron"}
-            size={16}
-          />
-        </button>
-        {isOpen ? (
-          <div className="material-select-menu" role="listbox">
-            {MATERIAL_PRESETS.map((material) => {
-              const selected = material.id === value;
-
-              return (
-                <button
-                  aria-selected={selected}
-                  className={
-                    selected
-                      ? "material-select-option selected"
-                      : "material-select-option"
-                  }
-                  key={material.id}
-                  onClick={() => {
-                    onChange(material.id);
-                    setIsOpen(false);
-                  }}
-                  role="option"
-                  type="button"
-                >
-                  <MaterialPreview src={material.previewSrc} />
-                  <span className="material-select-option-text">
-                    <span>{material.name}</span>
-                    <small>
-                      Metal {material.metalness.toFixed(2)} / Rough{" "}
-                      {material.roughness.toFixed(2)}
-                    </small>
-                  </span>
-                  {selected ? <Check size={15} /> : null}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
 function getFileStem(fileName: string) {
   return fileName.replace(/\.svg$/i, "").replace(/[^\w.-]+/g, "-") || "medal";
@@ -556,7 +113,7 @@ function getRectCornerRadius(summary: SvgPathSummary | undefined) {
   );
 }
 
-const WINDING_OPTIONS: SegmentOption<ShapeWindingMode>[] = [
+const WINDING_OPTIONS: Array<{ label: string; value: ShapeWindingMode }> = [
   {
     label: "SVG",
     value: "svg",
@@ -583,8 +140,11 @@ interface MedalWorkbenchProps {
   initialWorkId?: string;
 }
 
+type EditorTheme = "light" | "dark";
+
 export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const router = useRouter();
+  const [editorTheme, setEditorTheme] = useState<EditorTheme>("light");
   const [settings, setSettings] = useState<MedalSettings>(DEFAULT_SETTINGS);
   const [svgText, setSvgText] = useState(DEFAULT_SVG);
   const [fileName, setFileName] = useState(DEFAULT_FILE_NAME);
@@ -632,6 +192,28 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       selectedPathIndexes: [],
     }),
   );
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("medal-forge-editor-theme");
+    const nextTheme: EditorTheme =
+      savedTheme === "light" || savedTheme === "dark"
+        ? savedTheme
+        : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+
+    const frame = window.requestAnimationFrame(() => setEditorTheme(nextTheme));
+
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  function toggleEditorTheme() {
+    setEditorTheme((current) => {
+      const nextTheme = current === "light" ? "dark" : "light";
+      window.localStorage.setItem("medal-forge-editor-theme", nextTheme);
+      return nextTheme;
+    });
+  }
 
   const pathSummaries = useMemo(() => summarizeSvgPaths(svgText), [svgText]);
   const activePathSummaries = useMemo(
@@ -1585,17 +1167,18 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={editorTheme}>
       <header className="topbar">
         <div className="topbar-left">
-          <button
+          <Button
             aria-label="Back to home"
             className="home-button"
             onClick={() => void goHome()}
             type="button"
+            variant="icon"
           >
             <Home size={17} />
-          </button>
+          </Button>
           {isEditingTitle ? (
             <input
               aria-label="Work name"
@@ -1618,27 +1201,39 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           )}
         </div>
         <div className="topbar-actions">
-          <button
+          <Button
+            aria-label={`Switch to ${editorTheme === "light" ? "dark" : "light"} mode`}
+            className="theme-toggle"
+            onClick={toggleEditorTheme}
+            title={`Switch to ${editorTheme === "light" ? "dark" : "light"} mode`}
+            type="button"
+            variant="icon"
+          >
+            {editorTheme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+          </Button>
+          <Button
             aria-label="Open presentation mode"
             className={
               isPresentationOpen
-                ? "icon-button presentation-trigger active"
-                : "icon-button presentation-trigger"
+                ? "presentation-trigger active"
+                : "presentation-trigger"
             }
             onClick={() => setIsPresentationOpen(true)}
             title="Presentation mode"
             type="button"
+            variant="icon"
           >
             <Play size={15} />
-          </button>
+          </Button>
           <ExportQueuePanel variant="toolbar" />
-          <button
+          <Button
             aria-label="Save work"
-            className={`text-button save-action ${saveButtonStateClass}`}
+            className={`save-action ${saveButtonStateClass}`}
             disabled={isBusy}
             onClick={saveWork}
             title={status}
             type="button"
+            variant={hasPendingChanges ? "primary" : "secondary"}
           >
             {isAutoSaveAnimating ? (
               <LoaderCircle className="spin-icon" size={15} />
@@ -1646,7 +1241,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               <Save size={15} />
             )}
             {saveButtonLabel}
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -1665,13 +1260,16 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
       <main className="workspace">
         <aside className="layers-sidebar">
+          <div className="sidebar-header">
+            <span className="sidebar-header-title">
+              <Layers3 size={14} />
+              Layers
+            </span>
+            <span className="sidebar-header-meta">{activePathSummaries.length}</span>
+          </div>
           <div className="panel-scroll">
-            <section className="panel-section">
-              <div className="section-title">
-                <span>Input</span>
-                <Upload size={14} />
-              </div>
-              <div className="control-stack">
+            <InspectorSection icon={<Upload size={14} />} title="Source">
+              <InspectorStack>
                 <button
                   className={
                     isDragActive
@@ -1697,14 +1295,10 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   ref={uploadInputRef}
                   type="file"
                 />
-              </div>
-            </section>
+              </InspectorStack>
+            </InspectorSection>
 
-            <section className="panel-section">
-              <div className="section-title">
-                <span>Layers</span>
-                <Layers3 size={14} />
-              </div>
+            <InspectorSection icon={<Layers3 size={14} />} title="Objects">
               <div className="layer-list">
                 {activePathSummaries.map((summary) => {
                   const shapeSettings = resolveShapeSettings(
@@ -1798,13 +1392,13 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                           {layerLabel}
                         </button>
                       )}
-                      <button
+                      <Button
                         aria-label={
                           shapeSettings.visible
                             ? `Hide ${layerLabel}`
                             : `Show ${layerLabel}`
                         }
-                        className="icon-button layer-eye"
+                        className="layer-eye"
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -1813,22 +1407,27 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                           });
                         }}
                         type="button"
+                        variant="icon"
                       >
                         {shapeSettings.visible ? (
                           <Eye size={14} />
                         ) : (
                           <EyeOff size={14} />
                         )}
-                      </button>
+                      </Button>
                     </div>
                   );
                 })}
               </div>
-            </section>
+            </InspectorSection>
           </div>
         </aside>
 
         <section className="viewport-panel">
+          <div className="viewport-chrome" aria-hidden="true">
+            <span className="viewport-mode">3D Preview</span>
+            <span className="viewport-status">{status}</span>
+          </div>
           <div className="canvas-settings">
             <div className="canvas-settings-title">
               <SlidersHorizontal size={13} />
@@ -1884,20 +1483,22 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
         </section>
 
         <aside className="settings-panel">
+          <div className="sidebar-header inspector-header">
+            <span className="sidebar-header-title">
+              <SlidersHorizontal size={14} />
+              Design
+            </span>
+            <span className="sidebar-header-meta">Inspector</span>
+          </div>
           <div className="panel-scroll">
-            <section className="panel-section">
-              <div className="section-title">
-                <span>Shape</span>
-                <SlidersHorizontal size={14} />
-              </div>
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Shape">
               {activeShapeSettings && activeSummary ? (
-                <div className="control-stack">
+                <InspectorStack>
                   <label className="control-row inline">
                     <span className="label-line">
                       <span>Path winding</span>
                     </span>
-                    <select
-                      className="select-input native-select"
+                    <Select
                       onChange={(event) =>
                         updateSelectedShapes({
                           windingMode: event.target.value as ShapeWindingMode,
@@ -1910,7 +1511,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                           {option.label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <RangeControl
                     label="Thickness"
@@ -1964,24 +1565,20 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     step={1}
                     value={activeShapeSettings.curveSegments}
                   />
-                </div>
+                </InspectorStack>
               ) : (
                 <div className="empty-panel">Select a layer in the left sidebar.</div>
               )}
-            </section>
+            </InspectorSection>
 
             {activeShapeSettings &&
             activeSummary &&
             selectedCount === 1 &&
             (activeSummary.tagName === "circle" ||
               activeSummary.tagName === "rect") ? (
-              <section className="panel-section">
-                <div className="section-title">
-                  <span>SVG</span>
-                  <SlidersHorizontal size={14} />
-                </div>
+              <InspectorSection icon={<SlidersHorizontal size={14} />} title="SVG">
                 {activeSummary.tagName === "circle" ? (
-                  <div className="control-stack">
+                  <InspectorStack>
                     <NumberControl
                       label="Radius"
                       min={0}
@@ -1995,9 +1592,9 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                         getSummaryNumber(activeSummary, "r")
                       }
                     />
-                  </div>
+                  </InspectorStack>
                 ) : activeSummary.tagName === "rect" ? (
-                  <div className="control-stack">
+                  <InspectorStack>
                     <NumberControl
                       label="Width"
                       min={0}
@@ -2039,18 +1636,14 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                         getRectCornerRadius(activeSummary)
                       }
                     />
-                  </div>
+                  </InspectorStack>
                 ) : null}
-              </section>
+              </InspectorSection>
             ) : null}
 
             {activeShapeSettings && activeSummary ? (
-              <section className="panel-section">
-                <div className="section-title">
-                  <span>Material</span>
-                  <Palette size={14} />
-                </div>
-                <div className="control-stack">
+              <InspectorSection icon={<Palette size={14} />} title="Material">
+                <InspectorStack>
                   <MaterialSelect
                     label="Material"
                     onChange={(value) => updateSelectedShapes({ material: value })}
@@ -2080,30 +1673,26 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                           {activeShapeSettings.color.toUpperCase()}
                         </span>
                       </label>
-                      <button
+                      <Button
                         aria-label="Reset to SVG color"
-                        className="mini-action icon-only"
                         onClick={() =>
                           updateShapes(selectedPathIndexes, (summary) => ({
                             color: getSvgColor(summary),
                           }))
                         }
                         type="button"
+                        variant="icon"
                       >
                         <RotateCcw size={12} />
-                      </button>
+                      </Button>
                     </span>
                   </label>
-                </div>
-              </section>
+                </InspectorStack>
+              </InspectorSection>
             ) : null}
 
-            <section className="panel-section">
-              <div className="section-title">
-                <span>Quality</span>
-                <SlidersHorizontal size={14} />
-              </div>
-              <div className="control-stack">
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Quality">
+              <InspectorStack>
                 <RangeControl
                   label="Curve segments"
                   max={96}
@@ -2134,15 +1723,11 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   step={1}
                   value={activeQualitySettings.bevelSegments}
                 />
-              </div>
-            </section>
+              </InspectorStack>
+            </InspectorSection>
 
-            <section className="panel-section">
-              <div className="section-title section-title-with-action">
-                <span className="section-title-label">
-                  <SlidersHorizontal size={14} />
-                  <span>Dome</span>
-                </span>
+            <InspectorSection
+              action={
                 <label className="title-switch">
                   <input
                     aria-label="Front convex / back concave"
@@ -2154,9 +1739,12 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   />
                   <span className="switch-track" />
                 </label>
-              </div>
+              }
+              icon={<SlidersHorizontal size={14} />}
+              title="Dome"
+            >
               {activeDomeSettings.enabled ? (
-                <div className="control-stack">
+                <InspectorStack>
                   <RangeControl
                     label="Arc depth"
                     max={1.2}
@@ -2181,43 +1769,36 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     step={1}
                     value={activeDomeSettings.segments}
                   />
-                </div>
+                </InspectorStack>
               ) : null}
-            </section>
+            </InspectorSection>
 
-            <section className="panel-section">
-              <div className="section-title">
-                <span>Export</span>
-                <Download size={14} />
-              </div>
+            <InspectorSection icon={<Download size={14} />} title="Export">
               <div className="export-actions">
                 {MODEL_EXPORT_OPTIONS.map((option, index) => (
-                  <button
-                    className={
-                      index === 0
-                        ? "text-button primary export-button"
-                        : "text-button export-button"
-                    }
+                  <Button
                     key={option.format}
                     disabled={isBusy}
+                    fullWidth
                     onClick={() => exportModel(option.format)}
                     type="button"
+                    variant={index === 0 ? "primary" : "secondary"}
                   >
                     <Download size={16} />
                     Export {option.label}
-                  </button>
+                  </Button>
                 ))}
-                <button
-                  className="text-button export-button"
+                <Button
                   disabled={isBusy}
+                  fullWidth
                   onClick={exportWorkJson}
                   type="button"
                 >
                   <FileJson size={16} />
                   Export JSON
-                </button>
+                </Button>
               </div>
-            </section>
+            </InspectorSection>
           </div>
         </aside>
       </main>

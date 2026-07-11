@@ -8,6 +8,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/inspector";
 import {
   downloadCompletedExport,
   removeExportQueueItem,
@@ -167,19 +168,20 @@ export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps
         onPointerDown={(event) => event.stopPropagation()}
         ref={rootRef}
       >
-        <button
+        <Button
           aria-expanded={isOpen}
           aria-label={`Export queue, ${queue.items.length} item${
             queue.items.length === 1 ? "" : "s"
           }`}
           className={
             isOpen
-              ? "icon-button export-queue-trigger active"
-              : "icon-button export-queue-trigger"
+              ? "export-queue-trigger active"
+              : "export-queue-trigger"
           }
           onClick={() => setIsOpen((current) => !current)}
           title="Export queue"
           type="button"
+          variant="icon"
         >
           <Download size={15} />
           {hasItems ? (
@@ -187,7 +189,7 @@ export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps
               {getBadgeLabel(queue.items.length)}
             </span>
           ) : null}
-        </button>
+        </Button>
         {isOpen ? (
           <section aria-label="Export queue" className="export-queue-panel export-queue-menu">
             <div className="export-queue-header">
