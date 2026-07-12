@@ -15,9 +15,11 @@ import {
   PenTool,
   Play,
   RotateCcw,
+  Redo2,
   Save,
   SlidersHorizontal,
   Sun,
+  Undo2,
   Upload,
 } from "lucide-react";
 import {
@@ -149,6 +151,26 @@ interface MedalWorkbenchProps {
 type EditorTheme = "light" | "dark";
 type ViewportMode = "model" | "svg";
 
+interface EditorHistorySnapshot {
+  fileName: string;
+  selectedPathIndexes: number[];
+  settings: MedalSettings;
+  svgText: string;
+  title: string;
+}
+
+const EDITOR_HISTORY_LIMIT = 100;
+const EDITOR_HISTORY_MERGE_WINDOW_MS = 1000;
+
+function getEditorHistorySnapshotKey(snapshot: EditorHistorySnapshot) {
+  return JSON.stringify({
+    fileName: snapshot.fileName,
+    settings: snapshot.settings,
+    svgText: snapshot.svgText,
+    title: snapshot.title,
+  });
+}
+
 export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const router = useRouter();
   const { t } = useI18n();
@@ -194,6 +216,21 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const autoSaveSpinnerTimerRef = useRef<number | null>(null);
   const viewportTransitionTimerRef = useRef<number | null>(null);
   const isImportingSvgRef = useRef(false);
+  const historyPastRef = useRef<EditorHistorySnapshot[]>([]);
+  const historyFutureRef = useRef<EditorHistorySnapshot[]>([]);
+  const historyMergeRef = useRef<string | null>(null);
+  const historyMergeTimerRef = useRef<number | null>(null);
+  const latestEditorSnapshotRef = useRef<EditorHistorySnapshot>({
+    fileName: DEFAULT_FILE_NAME,
+    selectedPathIndexes: [],
+    settings: DEFAULT_SETTINGS,
+    svgText: DEFAULT_SVG,
+    title: defaultTitle,
+  });
+  const [historyAvailability, setHistoryAvailability] = useState({
+    canRedo: false,
+    canUndo: false,
+  });
   const [lastSavedSignature, setLastSavedSignature] = useState(() =>
     createWorkPayloadSignature({
       title: defaultTitle,
@@ -272,6 +309,132 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       }),
     [fileName, selectedPathIndexes, settings, svgText, workMeta.title],
   );
+  const currentEditorSnapshot = useMemo<EditorHistorySnapshot>(
+    () => ({
+      fileName,
+      selectedPathIndexes: [...selectedPathIndexes],
+      settings,
+      svgText,
+      title: workMeta.title,
+    }),
+    [fileName, selectedPathIndexes, settings, svgText, workMeta.title],
+  );
+
+  useEffect(() => {
+    latestEditorSnapshotRef.current = currentEditorSnapshot;
+  }, [currentEditorSnapshot]);
+
+  const syncHistoryAvailability = useCallback(() => {
+    setHistoryAvailability({
+      canRedo: historyFutureRef.current.length > 0,
+      canUndo: historyPastRef.current.length > 0,
+    });
+  }, []);
+
+  const recordEditorHistory = useCallback((groupKey: string) => {
+    const shouldMerge = historyMergeRef.current === groupKey;
+
+    if (!shouldMerge) {
+      historyPastRef.current.push(latestEditorSnapshotRef.current);
+      if (historyPastRef.current.length > EDITOR_HISTORY_LIMIT) {
+        historyPastRef.current.shift();
+      }
+    }
+
+    historyFutureRef.current = [];
+    historyMergeRef.current = groupKey;
+    if (historyMergeTimerRef.current !== null) {
+      window.clearTimeout(historyMergeTimerRef.current);
+    }
+    historyMergeTimerRef.current = window.setTimeout(() => {
+      historyMergeRef.current = null;
+      historyMergeTimerRef.current = null;
+    }, EDITOR_HISTORY_MERGE_WINDOW_MS);
+    syncHistoryAvailability();
+  }, [syncHistoryAvailability]);
+
+  const resetEditorHistory = useCallback((snapshot: EditorHistorySnapshot) => {
+    historyPastRef.current = [];
+    historyFutureRef.current = [];
+    historyMergeRef.current = null;
+    if (historyMergeTimerRef.current !== null) {
+      window.clearTimeout(historyMergeTimerRef.current);
+      historyMergeTimerRef.current = null;
+    }
+    latestEditorSnapshotRef.current = snapshot;
+    syncHistoryAvailability();
+  }, [syncHistoryAvailability]);
+
+  const applyEditorHistorySnapshot = useCallback(
+    (snapshot: EditorHistorySnapshot) => {
+      latestEditorSnapshotRef.current = snapshot;
+      setFileName(snapshot.fileName);
+      setSettings(snapshot.settings);
+      setSvgText(snapshot.svgText);
+      setSelectedPathIndexes(snapshot.selectedPathIndexes);
+      selectionAnchorRef.current = snapshot.selectedPathIndexes[0] ?? null;
+      setHoveredPathIndex(null);
+      setEditingLayerPathIndex(null);
+      setLayerNameDraft("");
+      setIsEditingTitle(false);
+      setTitleDraft(snapshot.title);
+      setWorkMeta((current) => ({
+        ...current,
+        title: snapshot.title,
+      }));
+    },
+    [],
+  );
+
+  const undoEditor = useCallback(() => {
+    const current = latestEditorSnapshotRef.current;
+    const currentKey = getEditorHistorySnapshotKey(current);
+    let previous = historyPastRef.current.pop();
+
+    while (previous && getEditorHistorySnapshotKey(previous) === currentKey) {
+      previous = historyPastRef.current.pop();
+    }
+
+    if (!previous) {
+      syncHistoryAvailability();
+      return;
+    }
+
+    historyFutureRef.current.push(current);
+    historyMergeRef.current = null;
+    if (historyMergeTimerRef.current !== null) {
+      window.clearTimeout(historyMergeTimerRef.current);
+      historyMergeTimerRef.current = null;
+    }
+    applyEditorHistorySnapshot(previous);
+    syncHistoryAvailability();
+    setStatus(t("Undid last edit"));
+  }, [applyEditorHistorySnapshot, syncHistoryAvailability, t]);
+
+  const redoEditor = useCallback(() => {
+    const current = latestEditorSnapshotRef.current;
+    const currentKey = getEditorHistorySnapshotKey(current);
+    let next = historyFutureRef.current.pop();
+
+    while (next && getEditorHistorySnapshotKey(next) === currentKey) {
+      next = historyFutureRef.current.pop();
+    }
+
+    if (!next) {
+      syncHistoryAvailability();
+      return;
+    }
+
+    historyPastRef.current.push(current);
+    historyMergeRef.current = null;
+    if (historyMergeTimerRef.current !== null) {
+      window.clearTimeout(historyMergeTimerRef.current);
+      historyMergeTimerRef.current = null;
+    }
+    applyEditorHistorySnapshot(next);
+    syncHistoryAvailability();
+    setStatus(t("Redid last edit"));
+  }, [applyEditorHistorySnapshot, syncHistoryAvailability, t]);
 
   const hasUnsavedChanges = useCallback(() => {
     return lastSavedSignature !== currentSignature;
@@ -371,7 +534,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     workMeta.snapshot,
   ]);
 
-  function applyWorkDocument(document: WorkDocument) {
+  const applyWorkDocument = useCallback((document: WorkDocument) => {
     const asset = getPrimarySvgAsset(document);
 
     setSvgText(asset.text);
@@ -400,7 +563,14 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
         selectedPathIndexes: document.editorState.selectedPathIndexes,
       }),
     );
-  }
+    resetEditorHistory({
+      fileName: asset.fileName,
+      selectedPathIndexes: [...document.editorState.selectedPathIndexes],
+      settings: document.scene.settings,
+      svgText: asset.text,
+      title: document.document.title,
+    });
+  }, [resetEditorHistory]);
 
   function normalizeTitleDraft() {
     return titleDraft.trim() || workMeta.title.trim() || createWorkTitle(fileName);
@@ -423,6 +593,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     setTitleDraft(nextTitle);
 
     if (nextTitle !== workMeta.title) {
+      recordEditorHistory("work-title");
       setWorkMeta((current) => ({
         ...current,
         title: nextTitle,
@@ -496,6 +667,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     key: K,
     value: CanvasSettings[K],
   ) {
+    recordEditorHistory(`canvas:${String(key)}`);
     setSettings((current) => ({
       ...current,
       canvas: {
@@ -505,10 +677,20 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     }));
   }
 
+  function updateSvgText(nextSvgText: string) {
+    if (nextSvgText === svgText) {
+      return;
+    }
+
+    recordEditorHistory("svg-path");
+    setSvgText(nextSvgText);
+  }
+
   function updateDomeSetting<K extends keyof DomeSettings>(
     key: K,
     value: DomeSettings[K],
   ) {
+    recordEditorHistory(`dome:${String(key)}`);
     setSettings((current) => ({
       ...current,
       dome: {
@@ -523,6 +705,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     key: K,
     value: ModelQualitySettings[K],
   ) {
+    recordEditorHistory(`quality:${String(key)}`);
     setSettings((current) => ({
       ...current,
       quality: {
@@ -542,6 +725,14 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     if (pathIndexes.length === 0) {
       return;
     }
+
+    const patchKey =
+      typeof patchOrFactory === "function"
+        ? "factory"
+        : Object.keys(patchOrFactory).sort().join(",");
+    recordEditorHistory(
+      `shapes:${pathIndexes.slice().sort((left, right) => left - right).join(",")}:${patchKey}`,
+    );
 
     setSettings((current) => {
       const nextShapeSettings = { ...current.shapeSettings };
@@ -765,6 +956,9 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       return;
     }
 
+    recordEditorHistory(
+      `delete-layers:${pathIndexesToDelete.slice().sort((left, right) => left - right).join(",")}`,
+    );
     setSettings((current) => {
       const nextShapeSettings = { ...current.shapeSettings };
 
@@ -789,7 +983,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
         ? "Deleted 1 layer"
         : `Deleted ${pathIndexesToDelete.length} layers`,
     );
-  }, [activePathSummaries, selectedPathIndexes]);
+  }, [activePathSummaries, recordEditorHistory, selectedPathIndexes]);
 
   useEffect(() => {
     const activePathIndexes = new Set(
@@ -835,7 +1029,26 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
         return;
       }
 
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+      const key = event.key.toLowerCase();
+      const hasCommandModifier = event.metaKey || event.ctrlKey;
+      const wantsUndo = hasCommandModifier && key === "z" && !event.shiftKey;
+      const wantsRedo =
+        hasCommandModifier &&
+        ((key === "z" && event.shiftKey) || (key === "y" && !event.shiftKey));
+
+      if (wantsUndo) {
+        event.preventDefault();
+        undoEditor();
+        return;
+      }
+
+      if (wantsRedo) {
+        event.preventDefault();
+        redoEditor();
+        return;
+      }
+
+      if (hasCommandModifier && key === "a") {
         event.preventDefault();
         const allPathIndexes = activePathSummaries.map(
           (summary) => summary.pathIndex,
@@ -872,7 +1085,13 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activePathSummaries, deleteSelectedLayers, selectedPathIndexes]);
+  }, [
+    activePathSummaries,
+    deleteSelectedLayers,
+    redoEditor,
+    selectedPathIndexes,
+    undoEditor,
+  ]);
 
   useEffect(() => {
     if (!initialWorkId) {
@@ -898,6 +1117,13 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           });
           setTitleDraft(title);
           setHasPersistedWork(false);
+          resetEditorHistory({
+            fileName: DEFAULT_FILE_NAME,
+            selectedPathIndexes: [],
+            settings: DEFAULT_SETTINGS,
+            svgText: DEFAULT_SVG,
+            title,
+          });
           setStatus("New unsaved work");
           setIsDocumentReady(true);
           return;
@@ -917,7 +1143,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     return () => {
       active = false;
     };
-  }, [initialWorkId]);
+  }, [applyWorkDocument, initialWorkId, resetEditorHistory]);
 
   useEffect(() => {
     if (!isEditingTitle) {
@@ -997,6 +1223,9 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       if (viewportTransitionTimerRef.current !== null) {
         window.clearTimeout(viewportTransitionTimerRef.current);
       }
+      if (historyMergeTimerRef.current !== null) {
+        window.clearTimeout(historyMergeTimerRef.current);
+      }
     };
   }, []);
 
@@ -1044,15 +1273,24 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
     try {
       const text = await file.text();
+      const nextSettings = {
+        ...settings,
+        shapeSettings: {},
+      };
+      const nextTitle = createWorkTitle(file.name);
 
       flushSync(() => {
         resetForNewWork(file.name, !hasPersistedWork);
         setSvgText(text);
         setFileName(file.name);
-        setSettings((current) => ({
-          ...current,
-          shapeSettings: {},
-        }));
+        setSettings(nextSettings);
+        resetEditorHistory({
+          fileName: file.name,
+          selectedPathIndexes: [],
+          settings: nextSettings,
+          svgText: text,
+          title: nextTitle,
+        });
       });
 
       setStatus(`Loaded ${file.name}`);
@@ -1206,6 +1444,32 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           >
             <Home size={17} />
           </Button>
+          <div className="history-controls">
+            <Button
+              aria-keyshortcuts="Meta+Z Control+Z"
+              aria-label={t("Undo")}
+              className="history-button"
+              disabled={!historyAvailability.canUndo}
+              onClick={undoEditor}
+              title={t("Undo (⌘Z / Ctrl+Z)")}
+              type="button"
+              variant="ghost"
+            >
+              <Undo2 size={15} />
+            </Button>
+            <Button
+              aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
+              aria-label={t("Redo")}
+              className="history-button"
+              disabled={!historyAvailability.canRedo}
+              onClick={redoEditor}
+              title={t("Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)")}
+              type="button"
+              variant="ghost"
+            >
+              <Redo2 size={15} />
+            </Button>
+          </div>
           {isEditingTitle ? (
             <input
               aria-label={t("Work name")}
@@ -1457,7 +1721,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               <SvgPathEditor
                 activeSummary={activeSummary}
                 backgroundColor={settings.canvas.backgroundColor}
-                onSvgTextChange={setSvgText}
+                onSvgTextChange={updateSvgText}
                 selectedPathIndexes={selectedPathIndexes}
                 svgText={svgText}
               />

@@ -97,6 +97,31 @@ button {
   color: #11151a;
 }
 
+.history-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  margin-right: 2px;
+}
+
+.history-button:disabled {
+  opacity: 0.32;
+}
+
+.history-button {
+  flex: 0 0 30px;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.history-button svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
 .work-title-button {
   overflow: hidden;
   max-width: min(42vw, 440px);

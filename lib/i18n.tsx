@@ -59,6 +59,8 @@ const zhCN: Messages = {
   "Only SVG uploads are accepted": "仅支持上传 SVG", "Import cancelled": "导入已取消", "Import failed": "导入失败",
   "Finish loading SVG before exporting": "请等待 SVG 加载完成后再导出", "Selection cleared": "已清除选择",
   "Switch to dark mode": "切换到深色模式", "Switch to light mode": "切换到浅色模式", "Export JSON": "导出 JSON",
+  Undo: "撤销", Redo: "重做", "Undid last edit": "已撤销上一步编辑", "Redid last edit": "已重做上一步编辑",
+  "Undo (⌘Z / Ctrl+Z)": "撤销（⌘Z / Ctrl+Z）", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "重做（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）",
 };
 
 const ja: Messages = {
@@ -72,6 +74,8 @@ const ja: Messages = {
   Scale: "スケール", Speed: "速度", Duration: "長さ", "Frame rate": "フレームレート",
   "Export Queue": "書き出しキュー", "Export queue": "書き出しキュー", "No exports yet": "書き出しはまだありません",
   "Download again": "再ダウンロード", Clear: "消去", Vector: "ベクター", Strength: "強度",
+  Undo: "元に戻す", Redo: "やり直す", "Undid last edit": "直前の編集を元に戻しました", "Redid last edit": "直前の編集をやり直しました",
+  "Undo (⌘Z / Ctrl+Z)": "元に戻す（⌘Z / Ctrl+Z）", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "やり直す（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）",
 };
 
 const ko: Messages = {
@@ -82,6 +86,8 @@ const ko: Messages = {
   "Presentation Mode": "프레젠테이션 모드", Mode: "모드", Rotate: "회전", Flip: "뒤집기", Scale: "크기",
   Speed: "속도", Duration: "길이", "Frame rate": "프레임 속도", "Export Queue": "내보내기 대기열",
   "Export queue": "내보내기 대기열", "No exports yet": "내보내기 항목 없음", Clear: "지우기",
+  Undo: "실행 취소", Redo: "다시 실행", "Undid last edit": "마지막 편집을 취소했습니다", "Redid last edit": "마지막 편집을 다시 실행했습니다",
+  "Undo (⌘Z / Ctrl+Z)": "실행 취소(⌘Z / Ctrl+Z)", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "다시 실행(⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)",
 };
 
 const es: Messages = {
@@ -93,6 +99,8 @@ const es: Messages = {
   Rotate: "Rotar", Flip: "Voltear", Scale: "Escala", Speed: "Velocidad", Duration: "Duración",
   "Frame rate": "Fotogramas por segundo", "Export Queue": "Cola de exportación", "Export queue": "Cola de exportación",
   "No exports yet": "Aún no hay exportaciones", "Download again": "Descargar de nuevo", Clear: "Borrar",
+  Undo: "Deshacer", Redo: "Rehacer", "Undid last edit": "Se deshizo la última edición", "Redid last edit": "Se rehizo la última edición",
+  "Undo (⌘Z / Ctrl+Z)": "Deshacer (⌘Z / Ctrl+Z)", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "Rehacer (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)",
 };
 
 const fr: Messages = {
@@ -104,6 +112,8 @@ const fr: Messages = {
   Rotate: "Rotation", Flip: "Retournement", Scale: "Échelle", Speed: "Vitesse", Duration: "Durée",
   "Frame rate": "Fréquence d’images", "Export Queue": "File d’exportation", "Export queue": "File d’exportation",
   "No exports yet": "Aucune exportation", "Download again": "Télécharger à nouveau", Clear: "Effacer",
+  Undo: "Annuler", Redo: "Rétablir", "Undid last edit": "La dernière modification a été annulée", "Redid last edit": "La dernière modification a été rétablie",
+  "Undo (⌘Z / Ctrl+Z)": "Annuler (⌘Z / Ctrl+Z)", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "Rétablir (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)",
 };
 
 const de: Messages = {
@@ -115,6 +125,8 @@ const de: Messages = {
   Rotate: "Drehen", Flip: "Wenden", Scale: "Skalierung", Speed: "Geschwindigkeit", Duration: "Dauer",
   "Frame rate": "Bildrate", "Export Queue": "Exportwarteschlange", "Export queue": "Exportwarteschlange",
   "No exports yet": "Noch keine Exporte", "Download again": "Erneut herunterladen", Clear: "Löschen",
+  Undo: "Rückgängig", Redo: "Wiederholen", "Undid last edit": "Letzte Änderung rückgängig gemacht", "Redid last edit": "Letzte Änderung wiederholt",
+  "Undo (⌘Z / Ctrl+Z)": "Rückgängig (⌘Z / Ctrl+Z)", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "Wiederholen (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)",
 };
 
 const ptBR: Messages = {
@@ -126,6 +138,8 @@ const ptBR: Messages = {
   Rotate: "Girar", Flip: "Virar", Scale: "Escala", Speed: "Velocidade", Duration: "Duração",
   "Frame rate": "Taxa de quadros", "Export Queue": "Fila de exportação", "Export queue": "Fila de exportação",
   "No exports yet": "Nenhuma exportação", "Download again": "Baixar novamente", Clear: "Limpar",
+  Undo: "Desfazer", Redo: "Refazer", "Undid last edit": "A última edição foi desfeita", "Redid last edit": "A última edição foi refeita",
+  "Undo (⌘Z / Ctrl+Z)": "Desfazer (⌘Z / Ctrl+Z)", "Redo (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)": "Refazer (⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y)",
 };
 
 const messages: Record<Locale, Messages> = { en: {}, "zh-CN": zhCN, ja, ko, es, fr, de, "pt-BR": ptBR };
