@@ -3,6 +3,7 @@
 import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo } from "react";
+import * as THREE from "three";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
 import {
   buildMedalGroup,
@@ -16,6 +17,7 @@ import {
 import type { MedalSettings } from "@/lib/types";
 
 interface ModelPreviewProps {
+  isLayoutTransitioning?: boolean;
   svgText: string;
   settings: MedalSettings;
   highlightedPathIndex: number | null;
@@ -44,33 +46,40 @@ function MedalModel({
   return <primitive object={group} />;
 }
 
-function CanvasResizer() {
+function AnimatedCameraResizer({ active }: { active: boolean }) {
+  const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
-  const setSize = useThree((state) => state.setSize);
+  const invalidate = useThree((state) => state.invalidate);
 
   useEffect(() => {
-    const element = gl.domElement.parentElement?.parentElement;
-    if (!element) {
-      return undefined;
-    }
+    if (!active) return undefined;
+    const element = gl.domElement.closest(".model-preview-slot");
+    if (!element) return undefined;
+    let frame = 0;
 
     const resize = () => {
-      const rect = element.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSize(rect.width, rect.height);
-      }
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          if (camera instanceof THREE.PerspectiveCamera) {
+            camera.aspect = rect.width / rect.height;
+            camera.updateProjectionMatrix();
+          }
+          invalidate();
+        }
+      });
     };
 
-    resize();
     const observer = new ResizeObserver(resize);
     observer.observe(element);
-    window.addEventListener("resize", resize);
+    resize();
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", resize);
+      window.cancelAnimationFrame(frame);
     };
-  }, [gl, setSize]);
+  }, [active, camera, gl, invalidate]);
 
   return null;
 }
@@ -83,6 +92,26 @@ function FloorGrid() {
       rotation={[Math.PI / 2, 0, 0]}
     />
   );
+}
+
+function CanvasSettingsInvalidator({
+  backgroundColor,
+  showGrid,
+  showShadows,
+}: {
+  backgroundColor: string;
+  showGrid: boolean;
+  showShadows: boolean;
+}) {
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    invalidate();
+    const frame = window.requestAnimationFrame(() => invalidate());
+    return () => window.cancelAnimationFrame(frame);
+  }, [backgroundColor, invalidate, showGrid, showShadows]);
+
+  return null;
 }
 
 export function ModelPreview(props: ModelPreviewProps) {
@@ -111,12 +140,17 @@ export function ModelPreview(props: ModelPreviewProps) {
       <Canvas
         camera={{ position: [0, -7, 5.2], fov: 38 }}
         dpr={[1, 2]}
-        frameloop="demand"
+        frameloop={props.isLayoutTransitioning ? "always" : "demand"}
         gl={{ antialias: true }}
         resize={{ offsetSize: true }}
         shadows={props.settings.canvas.showShadows}
         style={{ height: "100%", width: "100%" }}
       >
+        <CanvasSettingsInvalidator
+          backgroundColor={props.settings.canvas.backgroundColor}
+          showGrid={props.settings.canvas.showGrid}
+          showShadows={props.settings.canvas.showShadows}
+        />
         <color attach="background" args={[props.settings.canvas.backgroundColor]} />
         <ambientLight intensity={0.62} />
         <directionalLight
@@ -125,7 +159,7 @@ export function ModelPreview(props: ModelPreviewProps) {
         />
         <directionalLight intensity={0.65} position={[-5, 3, 4]} />
         <Suspense fallback={null}>
-          <CanvasResizer />
+          <AnimatedCameraResizer active={Boolean(props.isLayoutTransitioning)} />
           <group rotation={[HOME_PREVIEW_ROTATION_X, HOME_PREVIEW_ROTATION_Y, 0]}>
             <MedalModel {...props} settings={modelSettings} />
           </group>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
+import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const appDescription = "Generate medal and metal plate models from SVG files.";
@@ -83,8 +84,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
-        <ServiceWorkerRegistrar />
+        <I18nProvider>
+          {children}
+          <ServiceWorkerRegistrar />
+        </I18nProvider>
       </body>
     </html>
   );

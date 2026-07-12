@@ -44,6 +44,7 @@ import {
 } from "@/lib/model-export-options";
 import { enqueueModelExport } from "@/lib/export-queue";
 import { waitForIdle } from "@/lib/idle";
+import { useI18n } from "@/lib/i18n";
 import type { SavedWorkSummary, WorkDocument } from "@/lib/types";
 import {
   createWorkDocument,
@@ -213,6 +214,7 @@ function getInitialView(
 
 export function WorkspaceHome() {
   const router = useRouter();
+  const { t } = useI18n();
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const livePreviewLayerRef = useRef<HomeLivePreviewLayerHandle>(null);
@@ -1371,7 +1373,7 @@ export function WorkspaceHome() {
               }}
             >
               <button
-                aria-label="Import showcase works"
+                aria-label={t("Import showcase works")}
                 className="showcase-import-button"
                 disabled={isImportingShowcase}
                 onClick={importShowcaseWorks}
@@ -1385,7 +1387,7 @@ export function WorkspaceHome() {
                   )}
                 </span>
                 <span className="work-card-title">
-                  {isImportingShowcase ? "Importing..." : "Import Showcase"}
+                  {isImportingShowcase ? t("Importing") : t("Import Showcase")}
                 </span>
               </button>
             </div>
@@ -1396,7 +1398,7 @@ export function WorkspaceHome() {
       {isLivePreviewEnabled && livePreviewZoom ? (
         <>
           <button
-            aria-label="Close preview"
+            aria-label={t("Close preview")}
             className={
               livePreviewZoom.phase === "closing"
                 ? "live-preview-zoom-scrim closing"
@@ -1434,7 +1436,7 @@ export function WorkspaceHome() {
               }}
             >
               <button onClick={() => downloadWorkJson(openMenuWork)} type="button">
-                Download JSON
+                {t("Download JSON")}
               </button>
               {MODEL_EXPORT_OPTIONS.map((option) => (
                 <button
@@ -1442,18 +1444,18 @@ export function WorkspaceHome() {
                   onClick={() => exportWorkModel(openMenuWork, option.format)}
                   type="button"
                 >
-                  Export {option.label}
+                  {t("Export")} {option.label}
                 </button>
               ))}
               <button onClick={() => renameWork(openMenuWork)} type="button">
-                Rename
+                {t("Rename")}
               </button>
               <button
                 className="danger"
                 onClick={() => deleteWork(openMenuWork)}
                 type="button"
               >
-                Delete
+                {t("Delete")}
               </button>
             </div>,
             document.body,
@@ -1461,7 +1463,7 @@ export function WorkspaceHome() {
         : null}
 
       <button
-        aria-label="Export all works"
+        aria-label={t("Export all works")}
         className="home-action home-action-button home-action-export"
         onClick={exportAllWorkJson}
         onPointerDown={(event) => event.stopPropagation()}
@@ -1470,7 +1472,7 @@ export function WorkspaceHome() {
         <Download size={19} />
       </button>
       <button
-        aria-label="Import works"
+        aria-label={t("Import works")}
         className="home-action home-action-button home-action-import"
         onClick={() => importInputRef.current?.click()}
         onPointerDown={(event) => event.stopPropagation()}
@@ -1485,13 +1487,13 @@ export function WorkspaceHome() {
         type="button"
       >
         <Plus size={17} />
-        <span>New</span>
+        <span>{t("New")}</span>
       </button>
       <button
         aria-label={
           isLivePreviewEnabled
-            ? "Disable live 3D previews"
-            : "Enable live 3D previews"
+            ? t("Disable live 3D previews")
+            : t("Enable live 3D previews")
         }
         aria-pressed={isLivePreviewEnabled}
         className={

@@ -154,7 +154,12 @@ export function SegmentedControl<T extends string>({
   value,
 }: {
   onChange: (value: T) => void;
-  options: Array<{ icon?: ReactNode; label: string; value: T }>;
+  options: Array<{
+    icon?: ReactNode;
+    label: string;
+    tooltip?: string;
+    value: T;
+  }>;
   value: T;
 }) {
   return (
@@ -169,6 +174,7 @@ export function SegmentedControl<T extends string>({
             option.value === value && styles.segmentActive,
           )}
           key={option.value}
+          data-tooltip={option.tooltip}
           onClick={() => onChange(option.value)}
           type="button"
         >

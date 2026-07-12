@@ -79,6 +79,7 @@ import {
   type ExportSaveFileHandle,
 } from "@/lib/export-queue";
 import type { MedalSettings } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 interface PresentationModeDialogProps {
   disabled?: boolean;
@@ -349,6 +350,7 @@ export function PresentationModeDialog({
   settings,
   svgText,
 }: PresentationModeDialogProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<PresentationMode>("spin");
   const [spinStartAngles, setSpinStartAngles] =
     useState<PresentationEulerAngles>(DEFAULT_PRESENTATION_SPIN_START_ANGLES);
@@ -581,7 +583,7 @@ export function PresentationModeDialog({
 
   return (
     <section
-      aria-label="Presentation mode"
+      aria-label={t("Presentation mode")}
       aria-modal="true"
       className={
         isClosing
@@ -594,13 +596,13 @@ export function PresentationModeDialog({
         <header className="presentation-dialog-header">
           <div className="presentation-dialog-title">
             <Play size={15} />
-            <span>Presentation Mode</span>
+            <span>{t("Presentation Mode")}</span>
           </div>
           <Button
-            aria-label="Close presentation mode"
+            aria-label={t("Close presentation mode")}
             className="presentation-close"
             onClick={requestClose}
-            title="Close"
+            title={t("Close")}
             type="button"
             variant="icon"
           >
@@ -616,11 +618,12 @@ export function PresentationModeDialog({
           />
 
           <aside className="presentation-controls-panel">
-            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Mode">
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title={t("Mode")}>
               <SegmentedControl
                 onChange={setMode}
                 options={MODE_OPTIONS.map((option) => ({
                   ...option,
+                  label: t(option.label),
                   icon:
                     option.value === "spin" ? (
                       <RotateCcw key="rotate" size={14} />
@@ -644,17 +647,17 @@ export function PresentationModeDialog({
                 </Button>
               }
               icon={<SlidersHorizontal size={14} />}
-              title={mode === "spin" ? "Rotation" : "Flip"}
+              title={t(mode === "spin" ? "Rotation" : "Flip")}
             >
               <InspectorStack>
                 <ScaleControl
-                  label="Scale"
+                  label={t("Scale")}
                   onChange={updateActiveScale}
                   value={activeScale}
                 />
                 {mode === "spin" ? (
                   <>
-                    <InspectorCard title="Starting orientation">
+                    <InspectorCard title={t("Starting orientation")}>
                       <FieldGrid>
                         <NumberField
                           ariaLabel="Rotate initial X angle"
@@ -693,8 +696,8 @@ export function PresentationModeDialog({
                         spinAxisAnimations[axisOption.value];
 
                       return (
-                        <InspectorCard key={axisOption.value} title={axisOption.label}>
-                          <FieldRow label="Motion">
+                        <InspectorCard key={axisOption.value} title={t(axisOption.label)}>
+                          <FieldRow label={t("Motion")}>
                             <Select
                               onChange={(event) =>
                                 updateSpinAxisAnimation(axisOption.value, {
@@ -706,7 +709,7 @@ export function PresentationModeDialog({
                             >
                               {SPIN_ANIMATION_MODE_OPTIONS.map((option) => (
                                 <option key={option.value} value={option.value}>
-                                  {option.label}
+                                  {t(option.label)}
                                 </option>
                               ))}
                             </Select>
@@ -714,7 +717,7 @@ export function PresentationModeDialog({
                           {axisAnimation.mode === "linear" ? (
                             <NumberField
                               ariaLabel={`${axisOption.label} linear speed`}
-                              label="Speed"
+                              label={t("Speed")}
                               max={MAX_PRESENTATION_SPIN_SPEED_DEG_PER_SECOND}
                               min={MIN_PRESENTATION_SPIN_SPEED_DEG_PER_SECOND}
                               onChange={(value) =>
@@ -730,7 +733,7 @@ export function PresentationModeDialog({
                             <FieldGrid>
                               <NumberField
                                 ariaLabel={`${axisOption.label} sine amplitude`}
-                                label="Amplitude"
+                                label={t("Amplitude")}
                                 max={MAX_PRESENTATION_SPIN_AMPLITUDE_DEGREES}
                                 min={MIN_PRESENTATION_SPIN_AMPLITUDE_DEGREES}
                                 onChange={(value) =>
@@ -744,7 +747,7 @@ export function PresentationModeDialog({
                               />
                               <NumberField
                                 ariaLabel={`${axisOption.label} sine frequency`}
-                                label="Frequency"
+                                label={t("Frequency")}
                                 max={MAX_PRESENTATION_SPIN_FREQUENCY_HZ}
                                 min={MIN_PRESENTATION_SPIN_FREQUENCY_HZ}
                                 onChange={(value) =>
@@ -765,7 +768,7 @@ export function PresentationModeDialog({
                 ) : (
                   <>
                     <NumberField
-                      label="Speed"
+                      label={t("Speed")}
                       max={MAX_PRESENTATION_FLIP_SPEED_DEG_PER_SECOND}
                       min={MIN_PRESENTATION_FLIP_SPEED_DEG_PER_SECOND}
                       onChange={setFlipSpeed}
@@ -775,7 +778,7 @@ export function PresentationModeDialog({
                     />
                     <NumberField
                       ariaLabel="Playback interval"
-                      label="Interval"
+                      label={t("Interval")}
                       max={MAX_PRESENTATION_FLIP_PLAYBACK_INTERVAL_SECONDS}
                       min={MIN_PRESENTATION_FLIP_PLAYBACK_INTERVAL_SECONDS}
                       onChange={setFlipPlaybackInterval}
@@ -783,7 +786,7 @@ export function PresentationModeDialog({
                       unit="s"
                       value={flipPlaybackInterval}
                     />
-                    <InspectorCard title="Starting orientation">
+                    <InspectorCard title={t("Starting orientation")}>
                       <FieldGrid>
                         <NumberField
                           ariaLabel="Initial X angle"
@@ -817,7 +820,7 @@ export function PresentationModeDialog({
                         />
                       </FieldGrid>
                     </InspectorCard>
-                    <InspectorCard title="Ending orientation">
+                    <InspectorCard title={t("Ending orientation")}>
                       <FieldGrid>
                         <NumberField
                           ariaLabel="Final X angle"
@@ -856,7 +859,7 @@ export function PresentationModeDialog({
               </InspectorStack>
             </InspectorSection>
 
-            <InspectorSection icon={<Download size={14} />} title="Export">
+            <InspectorSection icon={<Download size={14} />} title={t("Export")}>
               <InspectorStack>
                 <SegmentedControl
                   onChange={updateFormat}
@@ -867,7 +870,7 @@ export function PresentationModeDialog({
                   value={format}
                 />
                 <NumberField
-                  label="Duration"
+                  label={t("Duration")}
                   max={12}
                   min={1}
                   onChange={setDurationSeconds}
@@ -875,7 +878,7 @@ export function PresentationModeDialog({
                   unit="s"
                   value={durationSeconds}
                 />
-                <FieldRow label="Quality">
+                <FieldRow label={t("Quality")}>
                   <Select
                     onChange={(event) =>
                       setQuality(
@@ -886,12 +889,12 @@ export function PresentationModeDialog({
                   >
                     {PRESENTATION_QUALITY_OPTIONS.map((option) => (
                       <option key={option.quality} value={option.quality}>
-                        {option.label} - {option.size}px
+                        {t(option.label)} - {option.size}px
                       </option>
                     ))}
                   </Select>
                 </FieldRow>
-                <FieldRow label="Frame rate">
+                <FieldRow label={t("Frame rate")}>
                   <Select
                     onChange={(event) =>
                       setFrameRate(

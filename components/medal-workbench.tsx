@@ -2,14 +2,17 @@
 
 import {
   Download,
+  CircleDashed,
   Eye,
   EyeOff,
   FileJson,
   Home,
+  Grid3X3,
   Layers3,
   LoaderCircle,
   Moon,
   Palette,
+  PenTool,
   Play,
   RotateCcw,
   Save,
@@ -34,7 +37,9 @@ import {
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { ModelPreview } from "@/components/model-preview";
+import { SvgPathEditor } from "@/components/svg-path-editor";
 import {
   Button,
   InspectorSection,
@@ -69,6 +74,7 @@ import {
 import { getWorkDocument, saveWorkDocument } from "@/lib/work-storage";
 import { generateWorkSnapshot, needsSnapshot } from "@/lib/snapshot";
 import { requestIdleTask } from "@/lib/idle";
+import { useI18n } from "@/lib/i18n";
 import type {
   CanvasSettings,
   DomeSettings,
@@ -141,10 +147,14 @@ interface MedalWorkbenchProps {
 }
 
 type EditorTheme = "light" | "dark";
+type ViewportMode = "model" | "svg";
 
 export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [editorTheme, setEditorTheme] = useState<EditorTheme>("light");
+  const [viewportMode, setViewportMode] = useState<ViewportMode>("model");
+  const [isViewportTransitioning, setIsViewportTransitioning] = useState(false);
   const [settings, setSettings] = useState<MedalSettings>(DEFAULT_SETTINGS);
   const [svgText, setSvgText] = useState(DEFAULT_SVG);
   const [fileName, setFileName] = useState(DEFAULT_FILE_NAME);
@@ -182,6 +192,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const layerNameInputRef = useRef<HTMLInputElement>(null);
   const layerNameEditCancelledRef = useRef(false);
   const autoSaveSpinnerTimerRef = useRef<number | null>(null);
+  const viewportTransitionTimerRef = useRef<number | null>(null);
   const isImportingSvgRef = useRef(false);
   const [lastSavedSignature, setLastSavedSignature] = useState(() =>
     createWorkPayloadSignature({
@@ -213,6 +224,19 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       window.localStorage.setItem("medal-forge-editor-theme", nextTheme);
       return nextTheme;
     });
+  }
+
+  function changeViewportMode(nextMode: ViewportMode) {
+    if (nextMode === viewportMode) return;
+    if (viewportTransitionTimerRef.current !== null) {
+      window.clearTimeout(viewportTransitionTimerRef.current);
+    }
+    setIsViewportTransitioning(true);
+    setViewportMode(nextMode);
+    viewportTransitionTimerRef.current = window.setTimeout(() => {
+      setIsViewportTransitioning(false);
+      viewportTransitionTimerRef.current = null;
+    }, 420);
   }
 
   const pathSummaries = useMemo(() => summarizeSvgPaths(svgText), [svgText]);
@@ -970,6 +994,9 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       if (autoSaveSpinnerTimerRef.current !== null) {
         window.clearTimeout(autoSaveSpinnerTimerRef.current);
       }
+      if (viewportTransitionTimerRef.current !== null) {
+        window.clearTimeout(viewportTransitionTimerRef.current);
+      }
     };
   }, []);
 
@@ -1153,15 +1180,15 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       ? "primary"
       : "outline";
   const saveButtonLabel = isAutoSaveAnimating
-    ? "Saving"
+    ? t("Saving")
     : hasPendingChanges
-      ? "Save"
-      : "Saved";
+      ? t("Save")
+      : t("Saved");
 
   if (!isDocumentReady) {
     return (
       <div className="app-shell loading-shell">
-        <div className="loading-state">Loading work</div>
+        <div className="loading-state">{t("Loading work…")}</div>
       </div>
     );
   }
@@ -1171,7 +1198,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       <header className="topbar">
         <div className="topbar-left">
           <Button
-            aria-label="Back to home"
+            aria-label={t("Back to home")}
             className="home-button"
             onClick={() => void goHome()}
             type="button"
@@ -1181,7 +1208,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           </Button>
           {isEditingTitle ? (
             <input
-              aria-label="Work name"
+              aria-label={t("Work name")}
               className="work-title-input"
               onBlur={commitTitleEdit}
               onChange={(event) => setTitleDraft(event.target.value)}
@@ -1201,25 +1228,26 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           )}
         </div>
         <div className="topbar-actions">
+          <LanguageSwitcher />
           <Button
             aria-label={`Switch to ${editorTheme === "light" ? "dark" : "light"} mode`}
             className="theme-toggle"
             onClick={toggleEditorTheme}
-            title={`Switch to ${editorTheme === "light" ? "dark" : "light"} mode`}
+            title={t(editorTheme === "light" ? "Switch to dark mode" : "Switch to light mode")}
             type="button"
             variant="icon"
           >
             {editorTheme === "light" ? <Moon size={15} /> : <Sun size={15} />}
           </Button>
           <Button
-            aria-label="Open presentation mode"
+            aria-label={t("Open presentation mode")}
             className={
               isPresentationOpen
                 ? "presentation-trigger active"
                 : "presentation-trigger"
             }
             onClick={() => setIsPresentationOpen(true)}
-            title="Presentation mode"
+            title={t("Presentation mode")}
             type="button"
             variant="icon"
           >
@@ -1227,11 +1255,11 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           </Button>
           <ExportQueuePanel variant="toolbar" />
           <Button
-            aria-label="Save work"
+            aria-label={t("Save work")}
             className={`save-action ${saveButtonStateClass}`}
             disabled={isBusy}
             onClick={saveWork}
-            title={status}
+            title={t(status)}
             type="button"
             variant={hasPendingChanges ? "primary" : "secondary"}
           >
@@ -1268,7 +1296,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
             <span className="sidebar-header-meta">{activePathSummaries.length}</span>
           </div>
           <div className="panel-scroll">
-            <InspectorSection icon={<Upload size={14} />} title="Source">
+            <InspectorSection icon={<Upload size={14} />} title={t("Source")}>
               <InspectorStack>
                 <button
                   className={
@@ -1284,8 +1312,8 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   type="button"
                 >
                   <Upload size={18} />
-                  <span>Drop SVG here</span>
-                  <small>or click to upload</small>
+                  <span>{t("Drop SVG here")}</span>
+                  <small>{t("or click to upload")}</small>
                 </button>
                 <input
                   accept=".svg,image/svg+xml"
@@ -1298,7 +1326,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               </InspectorStack>
             </InspectorSection>
 
-            <InspectorSection icon={<Layers3 size={14} />} title="Objects">
+            <InspectorSection icon={<Layers3 size={14} />} title={t("Objects")}>
               <div className="layer-list">
                 {activePathSummaries.map((summary) => {
                   const shapeSettings = resolveShapeSettings(
@@ -1423,63 +1451,73 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           </div>
         </aside>
 
-        <section className="viewport-panel">
-          <div className="viewport-chrome" aria-hidden="true">
-            <span className="viewport-mode">3D Preview</span>
-            <span className="viewport-status">{status}</span>
-          </div>
-          <div className="canvas-settings">
-            <div className="canvas-settings-title">
-              <SlidersHorizontal size={13} />
-              Canvas
+        <section className={`viewport-panel ${viewportMode === "svg" ? "svg-mode" : "model-mode"}`}>
+          <div className="viewport-split">
+            <div aria-hidden={viewportMode !== "svg"} className="svg-editor-slot">
+              <SvgPathEditor
+                activeSummary={activeSummary}
+                backgroundColor={settings.canvas.backgroundColor}
+                onSvgTextChange={setSvgText}
+                selectedPathIndexes={selectedPathIndexes}
+                svgText={svgText}
+              />
             </div>
+            <div className="model-preview-slot">
+              <ModelPreview
+                highlightedPathIndex={hoveredPathIndex}
+                isLayoutTransitioning={isViewportTransitioning}
+                settings={settings}
+                svgText={svgText}
+              />
+            </div>
+          </div>
+          <div className="canvas-settings" aria-label={t("Viewport toolbar")}>
             <button
+              aria-label={t("SVG editor")}
+              aria-pressed={viewportMode === "svg"}
+              className={viewportMode === "svg" ? "canvas-tool-button svg-mode-toggle active" : "canvas-tool-button svg-mode-toggle"}
+              data-tooltip={t("SVG editor")}
+              onClick={() => changeViewportMode(viewportMode === "svg" ? "model" : "svg")}
+              type="button"
+            >
+              <PenTool size={15} />
+              <span>SVG</span>
+            </button>
+            <span className="canvas-toolbar-divider" />
+            <button
+              aria-label={t("Toggle grid")}
               aria-pressed={settings.canvas.showGrid}
-              className={
-                settings.canvas.showGrid
-                  ? "compact-switch active"
-                  : "compact-switch"
-              }
-              onClick={() =>
-                updateCanvasSetting("showGrid", !settings.canvas.showGrid)
-              }
+              className={settings.canvas.showGrid ? "canvas-tool-button active" : "canvas-tool-button"}
+              data-tooltip={t("Grid")}
+              onClick={() => updateCanvasSetting("showGrid", !settings.canvas.showGrid)}
               type="button"
             >
-              <span className="switch-track" />
-              <span>Grid</span>
+              <Grid3X3 size={15} />
             </button>
             <button
+              aria-label={t("Toggle shadow")}
               aria-pressed={settings.canvas.showShadows}
-              className={
-                settings.canvas.showShadows
-                  ? "compact-switch active"
-                  : "compact-switch"
-              }
-              onClick={() =>
-                updateCanvasSetting("showShadows", !settings.canvas.showShadows)
-              }
+              className={settings.canvas.showShadows ? "canvas-tool-button active" : "canvas-tool-button"}
+              data-tooltip={t("Shadow")}
+              onClick={() => updateCanvasSetting("showShadows", !settings.canvas.showShadows)}
               type="button"
             >
-              <span className="switch-track" />
-              <span>Shadow</span>
+              <CircleDashed size={15} />
             </button>
-            <label className="canvas-color">
-              <Palette size={13} />
+            <label className="canvas-color" data-tooltip={t("Background color")}>
+              <span
+                aria-hidden="true"
+                className="canvas-color-swatch"
+                style={{ backgroundColor: settings.canvas.backgroundColor }}
+              />
               <input
-                aria-label="Canvas background"
-                onChange={(event) =>
-                  updateCanvasSetting("backgroundColor", event.target.value)
-                }
+                aria-label={t("Canvas background")}
+                onChange={(event) => updateCanvasSetting("backgroundColor", event.target.value)}
                 type="color"
                 value={settings.canvas.backgroundColor}
               />
             </label>
           </div>
-          <ModelPreview
-            highlightedPathIndex={hoveredPathIndex}
-            settings={settings}
-            svgText={svgText}
-          />
         </section>
 
         <aside className="settings-panel">
@@ -1488,15 +1526,15 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               <SlidersHorizontal size={14} />
               Design
             </span>
-            <span className="sidebar-header-meta">Inspector</span>
+            <span className="sidebar-header-meta">{t("Inspector")}</span>
           </div>
           <div className="panel-scroll">
-            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Shape">
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title={t("Shape")}>
               {activeShapeSettings && activeSummary ? (
                 <InspectorStack>
                   <label className="control-row inline">
                     <span className="label-line">
-                      <span>Path winding</span>
+                      <span>{t("Path winding")}</span>
                     </span>
                     <Select
                       onChange={(event) =>
@@ -1514,7 +1552,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     </Select>
                   </label>
                   <RangeControl
-                    label="Thickness"
+                    label={t("Thickness")}
                     max={1.6}
                     min={0.02}
                     onChange={(value) => updateSelectedShapes({ thickness: value })}
@@ -1522,7 +1560,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeShapeSettings.thickness}
                   />
                   <RangeControl
-                    label="Depth steps"
+                    label={t("Depth steps")}
                     max={12}
                     min={1}
                     onChange={(value) => updateSelectedShapes({ depthSteps: value })}
@@ -1530,7 +1568,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeShapeSettings.depthSteps}
                   />
                   <RangeControl
-                    label="Bevel"
+                    label={t("Bevel")}
                     max={0.22}
                     min={0}
                     onChange={(value) => updateSelectedShapes({ bevel: value })}
@@ -1538,7 +1576,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeShapeSettings.bevel}
                   />
                   <RangeControl
-                    label="Bevel segments"
+                    label={t("Bevel segments")}
                     max={12}
                     min={0}
                     onChange={(value) =>
@@ -1548,7 +1586,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeShapeSettings.bevelSegments}
                   />
                   <RangeControl
-                    label="Height offset"
+                    label={t("Height offset")}
                     max={1.2}
                     min={-1.2}
                     onChange={(value) => updateSelectedShapes({ zOffset: value })}
@@ -1556,7 +1594,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeShapeSettings.zOffset}
                   />
                   <RangeControl
-                    label="Curve segments"
+                    label={t("Curve segments")}
                     max={128}
                     min={4}
                     onChange={(value) =>
@@ -1567,7 +1605,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   />
                 </InspectorStack>
               ) : (
-                <div className="empty-panel">Select a layer in the left sidebar.</div>
+                <div className="empty-panel">{t("Select a layer in the left sidebar.")}</div>
               )}
             </InspectorSection>
 
@@ -1580,7 +1618,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 {activeSummary.tagName === "circle" ? (
                   <InspectorStack>
                     <NumberControl
-                      label="Radius"
+                      label={t("Radius")}
                       min={0}
                       onChange={(value) =>
                         updateActiveSvgAdjustment("circleRadius", value)
@@ -1596,7 +1634,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 ) : activeSummary.tagName === "rect" ? (
                   <InspectorStack>
                     <NumberControl
-                      label="Width"
+                      label={t("Width")}
                       min={0}
                       onChange={(value) =>
                         updateActiveSvgAdjustment("rectWidth", value)
@@ -1609,7 +1647,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                       }
                     />
                     <NumberControl
-                      label="Height"
+                      label={t("Height")}
                       min={0}
                       onChange={(value) =>
                         updateActiveSvgAdjustment("rectHeight", value)
@@ -1622,7 +1660,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                       }
                     />
                     <NumberControl
-                      label="Corner radius"
+                      label={t("Corner radius")}
                       min={0}
                       onChange={(value) =>
                         updateActiveSvgAdjustment("rectCornerRadius", value)
@@ -1642,16 +1680,16 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
             ) : null}
 
             {activeShapeSettings && activeSummary ? (
-              <InspectorSection icon={<Palette size={14} />} title="Material">
+              <InspectorSection icon={<Palette size={14} />} title={t("Material")}>
                 <InspectorStack>
                   <MaterialSelect
-                    label="Material"
+                    label={t("Material")}
                     onChange={(value) => updateSelectedShapes({ material: value })}
                     value={activeShapeSettings.material}
                   />
                   <label className="control-row">
                     <span className="label-line">
-                      <span>Color</span>
+                      <span>{t("Color")}</span>
                     </span>
                     <span className="color-field">
                       <label className="color-control">
@@ -1674,7 +1712,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                         </span>
                       </label>
                       <Button
-                        aria-label="Reset to SVG color"
+                        aria-label={t("Reset to SVG color")}
                         onClick={() =>
                           updateShapes(selectedPathIndexes, (summary) => ({
                             color: getSvgColor(summary),
@@ -1691,10 +1729,10 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               </InspectorSection>
             ) : null}
 
-            <InspectorSection icon={<SlidersHorizontal size={14} />} title="Quality">
+            <InspectorSection icon={<SlidersHorizontal size={14} />} title={t("Quality")}>
               <InspectorStack>
                 <RangeControl
-                  label="Curve segments"
+                  label={t("Curve segments")}
                   max={96}
                   min={4}
                   onChange={(value) =>
@@ -1704,7 +1742,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   value={activeQualitySettings.curveSegments}
                 />
                 <RangeControl
-                  label="Curve precision"
+                  label={t("Curve precision")}
                   max={64}
                   min={2}
                   onChange={(value) =>
@@ -1714,7 +1752,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   value={activeQualitySettings.curvePrecision}
                 />
                 <RangeControl
-                  label="Bevel segments"
+                  label={t("Bevel segments")}
                   max={12}
                   min={0}
                   onChange={(value) =>
@@ -1741,12 +1779,12 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 </label>
               }
               icon={<SlidersHorizontal size={14} />}
-              title="Dome"
+              title={t("Dome")}
             >
               {activeDomeSettings.enabled ? (
                 <InspectorStack>
                   <RangeControl
-                    label="Arc depth"
+                    label={t("Arc depth")}
                     max={1.2}
                     min={0.02}
                     onChange={(value) => updateDomeSetting("depth", value)}
@@ -1754,7 +1792,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeDomeSettings.depth}
                   />
                   <RangeControl
-                    label="Arc radius"
+                    label={t("Arc radius")}
                     max={1.45}
                     min={0.65}
                     onChange={(value) => updateDomeSetting("radius", value)}
@@ -1762,7 +1800,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     value={activeDomeSettings.radius}
                   />
                   <RangeControl
-                    label="Arc smoothness"
+                    label={t("Arc smoothness")}
                     max={128}
                     min={8}
                     onChange={(value) => updateDomeSetting("segments", value)}
@@ -1773,7 +1811,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               ) : null}
             </InspectorSection>
 
-            <InspectorSection icon={<Download size={14} />} title="Export">
+            <InspectorSection icon={<Download size={14} />} title={t("Export")}>
               <div className="export-actions">
                 {MODEL_EXPORT_OPTIONS.map((option, index) => (
                   <Button
@@ -1785,7 +1823,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                     variant={index === 0 ? "primary" : "secondary"}
                   >
                     <Download size={16} />
-                    Export {option.label}
+                    {t("Export")} {option.label}
                   </Button>
                 ))}
                 <Button
@@ -1795,7 +1833,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   type="button"
                 >
                   <FileJson size={16} />
-                  Export JSON
+                  {t("Export JSON")}
                 </Button>
               </div>
             </InspectorSection>

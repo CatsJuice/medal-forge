@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/inspector";
+import { useI18n } from "@/lib/i18n";
 import {
   downloadCompletedExport,
   removeExportQueueItem,
@@ -37,8 +38,9 @@ function getBadgeLabel(count: number) {
 }
 
 function ExportQueueContent({ items }: { items: ExportQueueItem[] }) {
+  const { t } = useI18n();
   if (items.length === 0) {
-    return <div className="export-queue-empty">No exports yet</div>;
+    return <div className="export-queue-empty">{t("No exports yet")}</div>;
   }
 
   return (
@@ -68,7 +70,7 @@ function ExportQueueContent({ items }: { items: ExportQueueItem[] }) {
             </div>
             <div className="export-queue-footer">
               <div className="export-queue-status">
-                {item.error ?? item.statusText}
+                {item.error ? t(item.error) : t(item.statusText)}
               </div>
               {isFinished(item) ? (
                 <div className="export-queue-actions">
@@ -77,7 +79,7 @@ function ExportQueueContent({ items }: { items: ExportQueueItem[] }) {
                       aria-label={`Download ${item.fileName}`}
                       className="export-queue-action"
                       onClick={() => downloadCompletedExport(item.id)}
-                      title="Download again"
+                      title={t("Download again")}
                       type="button"
                     >
                       <Download size={13} />
@@ -87,7 +89,7 @@ function ExportQueueContent({ items }: { items: ExportQueueItem[] }) {
                     aria-label={`Clear ${item.fileName}`}
                     className="export-queue-action"
                     onClick={() => removeExportQueueItem(item.id)}
-                    title="Clear"
+                    title={t("Clear")}
                     type="button"
                   >
                     <Trash2 size={13} />
@@ -103,6 +105,7 @@ function ExportQueueContent({ items }: { items: ExportQueueItem[] }) {
 }
 
 export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps) {
+  const { t } = useI18n();
   const queue = useExportQueueSnapshot();
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -179,7 +182,7 @@ export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps
               : "export-queue-trigger"
           }
           onClick={() => setIsOpen((current) => !current)}
-          title="Export queue"
+          title={t("Export queue")}
           type="button"
           variant="icon"
         >
@@ -191,9 +194,9 @@ export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps
           ) : null}
         </Button>
         {isOpen ? (
-          <section aria-label="Export queue" className="export-queue-panel export-queue-menu">
+          <section aria-label={t("Export queue")} className="export-queue-panel export-queue-menu">
             <div className="export-queue-header">
-              <span>Export Queue</span>
+              <span>{t("Export Queue")}</span>
               <small>{queue.items.length}</small>
             </div>
             <ExportQueueContent items={queue.items} />
@@ -209,12 +212,12 @@ export function ExportQueuePanel({ variant = "floating" }: ExportQueuePanelProps
 
   return (
     <section
-      aria-label="Export queue"
+      aria-label={t("Export queue")}
       className="export-queue-panel"
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="export-queue-header">
-        <span>Export Queue</span>
+        <span>{t("Export Queue")}</span>
         <small>{queue.items.length}</small>
       </div>
       <ExportQueueContent items={queue.items} />
