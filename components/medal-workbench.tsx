@@ -40,7 +40,6 @@ import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { ModelPreview } from "@/components/model-preview";
 import { SvgPathEditor } from "@/components/svg-path-editor";
 import {
   Button,
@@ -74,7 +73,7 @@ import {
   getPrimarySvgAsset,
 } from "@/lib/work-document";
 import { getWorkDocument, saveWorkDocument } from "@/lib/work-storage";
-import { generateWorkSnapshot, needsSnapshot } from "@/lib/snapshot";
+import { needsSnapshot } from "@/lib/snapshot-metadata";
 import { requestIdleTask } from "@/lib/idle";
 import { useI18n } from "@/lib/i18n";
 import type {
@@ -93,6 +92,12 @@ import type {
 const PresentationModeDialog = lazy(() =>
   import("@/components/presentation-mode-dialog").then((module) => ({
     default: module.PresentationModeDialog,
+  })),
+);
+
+const ModelPreview = lazy(() =>
+  import("@/components/model-preview").then((module) => ({
+    default: module.ModelPreview,
   })),
 );
 
@@ -485,6 +490,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
     if (refreshSnapshot && needsSnapshot(document)) {
       try {
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
         const snapshot = await generateWorkSnapshot(document);
         document = {
           ...document,
@@ -1383,6 +1389,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
     if (needsSnapshot(document)) {
       try {
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
         const snapshot = await generateWorkSnapshot(document);
         document = {
           ...document,
@@ -1727,12 +1734,14 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               />
             </div>
             <div className="model-preview-slot">
-              <ModelPreview
-                highlightedPathIndex={hoveredPathIndex}
-                isLayoutTransitioning={isViewportTransitioning}
-                settings={settings}
-                svgText={svgText}
-              />
+              <Suspense fallback={<div className="canvas-wrap" />}>
+                <ModelPreview
+                  highlightedPathIndex={hoveredPathIndex}
+                  isLayoutTransitioning={isViewportTransitioning}
+                  settings={settings}
+                  svgText={svgText}
+                />
+              </Suspense>
             </div>
           </div>
           <div className="canvas-settings" aria-label={t("Viewport toolbar")}>

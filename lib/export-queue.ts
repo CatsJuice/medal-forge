@@ -100,6 +100,7 @@ export interface ExportSaveFileHandle {
 
 const MAX_FINISHED_ITEMS = 6;
 const MAX_COMPLETED_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+const WORKER_IDLE_DISPOSE_MS = 30_000;
 
 const subscribers = new Set<() => void>();
 let snapshot: ExportQueueSnapshot = {
@@ -107,6 +108,7 @@ let snapshot: ExportQueueSnapshot = {
   items: [],
 };
 let worker: Worker | null = null;
+let workerIdleDisposeTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingPayloads = new Map<string, PendingExportPayload>();
 const completedDownloads = new Map<string, CompletedExportDownload>();
 const saveHandles = new Map<string, ExportSaveFileHandle>();
@@ -120,8 +122,13 @@ function emitChange() {
 function setSnapshot(
   updater: (current: ExportQueueSnapshot) => ExportQueueSnapshot,
 ) {
+  const nextSnapshot = updater(snapshot);
+  if (nextSnapshot === snapshot) {
+    return;
+  }
+
   const previousItems = snapshot.items;
-  snapshot = updater(snapshot);
+  snapshot = nextSnapshot;
   releaseResourcesForRemovedItems(previousItems, snapshot.items);
   emitChange();
 }
@@ -154,26 +161,73 @@ function createExportWorker() {
 }
 
 function ensureWorker() {
+  clearWorkerIdleDisposeTimer();
   worker ??= createExportWorker();
 
   return worker;
 }
 
 function disposeWorker() {
+  clearWorkerIdleDisposeTimer();
   worker?.terminate();
   worker = null;
+}
+
+function clearWorkerIdleDisposeTimer() {
+  if (workerIdleDisposeTimer === null) {
+    return;
+  }
+
+  globalThis.clearTimeout(workerIdleDisposeTimer);
+  workerIdleDisposeTimer = null;
+}
+
+function scheduleWorkerIdleDisposal() {
+  clearWorkerIdleDisposeTimer();
+
+  if (!worker) {
+    return;
+  }
+
+  workerIdleDisposeTimer = globalThis.setTimeout(() => {
+    workerIdleDisposeTimer = null;
+
+    if (
+      snapshot.activeId ||
+      snapshot.items.some((item) => item.status === "queued")
+    ) {
+      return;
+    }
+
+    disposeWorker();
+  }, WORKER_IDLE_DISPOSE_MS);
 }
 
 function updateQueueItem(
   id: string,
   updater: (item: ExportQueueItem) => ExportQueueItem,
 ) {
-  setSnapshot((current) => ({
-    ...current,
-    items: trimFinishedItems(
-      current.items.map((item) => (item.id === id ? updater(item) : item)),
-    ),
-  }));
+  setSnapshot((current) => {
+    let didChange = false;
+    const nextItems = current.items.map((item) => {
+      if (item.id !== id) {
+        return item;
+      }
+
+      const nextItem = updater(item);
+      didChange ||= nextItem !== item;
+      return nextItem;
+    });
+
+    if (!didChange) {
+      return current;
+    }
+
+    return {
+      ...current,
+      items: trimFinishedItems(nextItems),
+    };
+  });
 }
 
 function trimFinishedItems(items: ExportQueueItem[]) {
@@ -214,6 +268,7 @@ function startNextExport() {
   const next = snapshot.items.find((item) => item.status === "queued");
 
   if (!next) {
+    scheduleWorkerIdleDisposal();
     return;
   }
 
@@ -259,7 +314,6 @@ function startNextExport() {
   };
 
   try {
-    disposeWorker();
     ensureWorker().postMessage(request);
     pendingPayloads.delete(next.id);
   } catch (error) {
@@ -296,7 +350,10 @@ function applyProgress(id: string, progress: ExportProgressUpdate) {
       Math.round(progress.progress * 100),
     );
 
-    if (nextProgress === item.progress) {
+    if (
+      nextProgress === item.progress &&
+      progress.status === item.statusText
+    ) {
       return item;
     }
 
@@ -362,7 +419,6 @@ async function completeWithResult(
   pendingPayloads.delete(id);
   saveHandles.delete(id);
   const evictedDownloadIds = trimCompletedDownloadBytes();
-  disposeWorker();
   setSnapshot((current) => ({
     activeId: current.activeId === id ? null : current.activeId,
     items: trimFinishedItems(
@@ -451,12 +507,12 @@ export function removeExportQueueItem(id: string) {
 
 function failActiveExport(error: string) {
   const activeId = snapshot.activeId;
+  disposeWorker();
 
   if (!activeId) {
     return;
   }
 
-  disposeWorker();
   completeWithError(activeId, error);
 }
 

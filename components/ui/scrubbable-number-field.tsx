@@ -39,6 +39,7 @@ export function ScrubbableNumberField({
   max,
   min,
   onChange,
+  onChangeEnd,
   step,
   unit,
   value,
@@ -46,6 +47,7 @@ export function ScrubbableNumberField({
   max?: number;
   min?: number;
   onChange: (value: number) => void;
+  onChangeEnd?: (value: number) => void;
   step: number;
   unit?: string;
   value: number;
@@ -54,6 +56,7 @@ export function ScrubbableNumberField({
   const [isEditing, setIsEditing] = useState(false);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
+  const onChangeEndRef = useRef(onChangeEnd);
   const dragCleanupRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -64,6 +67,10 @@ export function ScrubbableNumberField({
     onChangeRef.current = onChange;
   }, [onChange]);
 
+  useEffect(() => {
+    onChangeEndRef.current = onChangeEnd;
+  }, [onChangeEnd]);
+
   useEffect(() => () => dragCleanupRef.current(), []);
 
   function commitDraft() {
@@ -73,6 +80,7 @@ export function ScrubbableNumberField({
     const normalized = normalizeNumericValue(nextValue, step, min, max);
     valueRef.current = normalized;
     onChangeRef.current(normalized);
+    onChangeEndRef.current?.(normalized);
   }
 
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -82,7 +90,7 @@ export function ScrubbableNumberField({
     const target = event.currentTarget;
     let isActive = true;
 
-    const cleanup = (exitPointerLock = true) => {
+    const cleanup = (exitPointerLock = true, commit = false) => {
       if (!isActive) return;
       isActive = false;
       document.removeEventListener("mousemove", handleMouseMove);
@@ -90,6 +98,7 @@ export function ScrubbableNumberField({
       document.removeEventListener("pointerlockchange", handlePointerLockChange);
       if (exitPointerLock && document.pointerLockElement === target) document.exitPointerLock();
       dragCleanupRef.current = () => undefined;
+      if (commit) onChangeEndRef.current?.(valueRef.current);
     };
     const handleMouseMove = (mouseEvent: globalThis.MouseEvent) => {
       const delta = getNumericDragDelta(mouseEvent.movementX, step, min, max);
@@ -98,9 +107,9 @@ export function ScrubbableNumberField({
       valueRef.current = nextValue;
       onChangeRef.current(nextValue);
     };
-    const handleMouseUp = () => cleanup(true);
+    const handleMouseUp = () => cleanup(true, true);
     const handlePointerLockChange = () => {
-      if (document.pointerLockElement !== target) cleanup(false);
+      if (document.pointerLockElement !== target) cleanup(false, true);
     };
 
     dragCleanupRef.current = cleanup;

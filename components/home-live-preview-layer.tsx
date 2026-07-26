@@ -57,6 +57,7 @@ interface HomeLivePreviewLayerProps {
 
 export interface HomeLivePreviewLayerHandle {
   requestRender: () => void;
+  setRotation: (workId: string, rotation: HomePreviewRotation) => void;
 }
 
 interface PreviewEntry {
@@ -166,6 +167,21 @@ function isRectVisible(rect: DOMRect, rootRect: DOMRect) {
   );
 }
 
+function updateCameraAspect(
+  camera: THREE.PerspectiveCamera,
+  width: number,
+  height: number,
+) {
+  const aspect = width / height;
+
+  if (Math.abs(camera.aspect - aspect) <= 1e-6) {
+    return;
+  }
+
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
+
 export const HomeLivePreviewLayer = forwardRef<
   HomeLivePreviewLayerHandle,
   HomeLivePreviewLayerProps
@@ -183,6 +199,7 @@ export const HomeLivePreviewLayer = forwardRef<
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<RendererState | null>(null);
   const entriesRef = useRef<Map<string, PreviewEntry>>(new Map());
+  const framesByIdRef = useRef<Map<string, HTMLElement>>(new Map());
   const renderRef = useRef<(now: number) => void>(() => {
     return undefined;
   });
@@ -191,6 +208,9 @@ export const HomeLivePreviewLayer = forwardRef<
   const worksRef = useRef(works);
   const previewRef = useRef(preview);
   const rotationsRef = useRef(rotations);
+  const rotationOverridesRef = useRef<Map<string, HomePreviewRotation>>(
+    new Map(),
+  );
   const onReadyRef = useRef(onReady);
   const workOrderKey = useMemo(
     () => works.map((work) => `${work.id}\t${work.updatedAt}`).join("\n"),
@@ -212,7 +232,34 @@ export const HomeLivePreviewLayer = forwardRef<
     });
   }, []);
 
-  useImperativeHandle(ref, () => ({ requestRender }), [requestRender]);
+  const setRotation = useCallback(
+    (workId: string, rotation: HomePreviewRotation) => {
+      rotationOverridesRef.current.set(workId, rotation);
+      requestRender();
+    },
+    [requestRender],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({ requestRender, setRotation }),
+    [requestRender, setRotation],
+  );
+
+  useEffect(() => {
+    const framesById = new Map<string, HTMLElement>();
+
+    viewportRef.current
+      ?.querySelectorAll<HTMLElement>("[data-live-preview-id]")
+      .forEach((element) => {
+        const workId = element.dataset.livePreviewId;
+        if (workId) {
+          framesById.set(workId, element);
+        }
+      });
+    framesByIdRef.current = framesById;
+    requestRender();
+  }, [requestRender, viewportRef, workOrderKey]);
 
   useEffect(() => {
     previewRef.current = preview;
@@ -221,6 +268,7 @@ export const HomeLivePreviewLayer = forwardRef<
 
   useEffect(() => {
     rotationsRef.current = rotations;
+    rotationOverridesRef.current.clear();
     requestRender();
   }, [requestRender, rotations]);
 
@@ -254,15 +302,7 @@ export const HomeLivePreviewLayer = forwardRef<
         state.renderer.setSize(width, height, false);
       }
 
-      const framesById = new Map<string, HTMLElement>();
-      viewport
-        .querySelectorAll<HTMLElement>("[data-live-preview-id]")
-        .forEach((element) => {
-          const workId = element.dataset.livePreviewId;
-          if (workId) {
-            framesById.set(workId, element);
-          }
-        });
+      const framesById = framesByIdRef.current;
 
       state.renderer.setScissorTest(false);
       state.renderer.clear();
@@ -288,7 +328,10 @@ export const HomeLivePreviewLayer = forwardRef<
           continue;
         }
 
-        const rotation = rotationsRef.current[work.id] ?? DEFAULT_ROTATION;
+        const rotation =
+          rotationOverridesRef.current.get(work.id) ??
+          rotationsRef.current[work.id] ??
+          DEFAULT_ROTATION;
         if (entry.introStart === null) {
           entry.introStart = now;
         }
@@ -317,8 +360,7 @@ export const HomeLivePreviewLayer = forwardRef<
         const viewportHeight = rect.height;
         const bottom = height - top - viewportHeight;
 
-        state.camera.aspect = viewportWidth / viewportHeight;
-        state.camera.updateProjectionMatrix();
+        updateCameraAspect(state.camera, viewportWidth, viewportHeight);
         state.renderer.setViewport(left, bottom, viewportWidth, viewportHeight);
         state.renderer.setScissor(left, bottom, viewportWidth, viewportHeight);
         state.renderer.clearDepth();
@@ -358,6 +400,7 @@ export const HomeLivePreviewLayer = forwardRef<
               ? lerpRect(previewState.fromRect, targetRect, progress)
               : lerpRect(targetRect, previewState.fromRect, progress);
           const rotation =
+            rotationOverridesRef.current.get(previewState.workId) ??
             rotationsRef.current[previewState.workId] ?? DEFAULT_ROTATION;
           const spin =
             previewState.phase === "opening"
@@ -371,8 +414,7 @@ export const HomeLivePreviewLayer = forwardRef<
           const viewportHeight = rect.height;
           const bottom = height - rect.top - viewportHeight;
 
-          state.camera.aspect = viewportWidth / viewportHeight;
-          state.camera.updateProjectionMatrix();
+          updateCameraAspect(state.camera, viewportWidth, viewportHeight);
           state.renderer.setViewport(
             rect.left,
             bottom,
@@ -468,6 +510,7 @@ export const HomeLivePreviewLayer = forwardRef<
 
     const entries = entriesRef.current;
     const readyWorkIds = readyWorkIdsRef.current;
+    const rotationOverrides = rotationOverridesRef.current;
 
     return () => {
       resizeObserver.disconnect();
@@ -480,6 +523,8 @@ export const HomeLivePreviewLayer = forwardRef<
         disposeEntry(entry);
       }
       entries.clear();
+      framesByIdRef.current.clear();
+      rotationOverrides.clear();
       readyWorkIds.clear();
       dimGeometry.dispose();
       dimMaterial.dispose();
@@ -488,6 +533,7 @@ export const HomeLivePreviewLayer = forwardRef<
       roomEnvironment.dispose();
       pmremGenerator.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       stateRef.current = null;
     };
   }, [requestRender, viewportRef]);

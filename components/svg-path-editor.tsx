@@ -1,7 +1,15 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { PointerEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  PointerEvent,
+  WheelEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ScrubbableNumberField } from "@/components/ui/scrubbable-number-field";
 import {
   commandEndpoint,
@@ -106,9 +114,24 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
   const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
   const dragRef = useRef<{ pointerId: number; commandIndex: number; valueIndex: number; axis: "x" | "y" | "both"; startX: number; startY: number; values: number[]; commands: EditablePathCommand[]; curveAnchor?: PathPoint; curveHandleMaxLength?: number; pairedCurveHandleMaxLength?: number; pairedCommandIndex?: number; pairedValueIndex?: number; pairedValues?: number[]; nextD: string } | null>(null);
   const latestSvgTextRef = useRef(svgText);
+  const artworkRef = useRef<SVGGElement>(null);
+  const draftPathMutationRef = useRef<{
+    element: SVGPathElement;
+    originalD: string | null;
+  } | null>(null);
   const pathUpdateFrameRef = useRef(0);
   const pendingPathDataRef = useRef<string | null>(null);
+  const optimizationFrameRef = useRef(0);
+  const pendingOptimizationRef = useRef<{
+    baselineD: string;
+    pathIndex: number;
+    strength: number;
+  } | null>(null);
   const [viewX, viewY, viewWidth, viewHeight] = useMemo(() => getSvgViewBox(svgText), [svgText]);
+  const svgInnerMarkup = useMemo(
+    () => svgText.replace(/^.*?<svg[^>]*>|<\/svg>\s*$/gs, ""),
+    [svgText],
+  );
   const activeD = activeSummary?.tagName === "path" ? activeSummary.d : "";
   const draftD =
     pathDraft && pathDraft.pathIndex === activeSummary?.pathIndex
@@ -147,7 +170,65 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
     latestSvgTextRef.current = svgText;
   }, [svgText]);
 
-  useEffect(() => () => window.cancelAnimationFrame(pathUpdateFrameRef.current), []);
+  useLayoutEffect(() => {
+    const shapes = artworkRef.current?.querySelectorAll<SVGElement>(
+      "path, rect, circle, ellipse, polygon, polyline, line",
+    );
+    const candidate =
+      draftD !== null && activeSummary
+        ? shapes?.[activeSummary.pathIndex]
+        : undefined;
+    const target =
+      candidate?.tagName.toLowerCase() === "path"
+        ? (candidate as SVGPathElement)
+        : null;
+    const previous = draftPathMutationRef.current;
+
+    if (previous && previous.element !== target) {
+      if (previous.originalD === null) {
+        previous.element.removeAttribute("d");
+      } else {
+        previous.element.setAttribute("d", previous.originalD);
+      }
+      draftPathMutationRef.current = null;
+    }
+
+    if (!target || draftD === null) {
+      return;
+    }
+
+    if (!draftPathMutationRef.current) {
+      draftPathMutationRef.current = {
+        element: target,
+        originalD: target.getAttribute("d"),
+      };
+    }
+    target.setAttribute("d", draftD);
+  }, [activeSummary, draftD, svgInnerMarkup]);
+
+  useEffect(
+    () => () => {
+      window.cancelAnimationFrame(pathUpdateFrameRef.current);
+      window.cancelAnimationFrame(optimizationFrameRef.current);
+    },
+    [],
+  );
+
+  useEffect(
+    () => () => {
+      const mutation = draftPathMutationRef.current;
+      if (!mutation) {
+        return;
+      }
+
+      if (mutation.originalD === null) {
+        mutation.element.removeAttribute("d");
+      } else {
+        mutation.element.setAttribute("d", mutation.originalD);
+      }
+    },
+    [],
+  );
 
   function publishPathData(nextD: string) {
     if (!activeSummary) return;
@@ -174,6 +255,32 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
     });
   }
 
+  function scheduleOptimization(
+    pathIndex: number,
+    optimizationBaselineD: string,
+    nextStrength: number,
+  ) {
+    pendingOptimizationRef.current = {
+      baselineD: optimizationBaselineD,
+      pathIndex,
+      strength: nextStrength,
+    };
+    if (optimizationFrameRef.current) return;
+    optimizationFrameRef.current = window.requestAnimationFrame(() => {
+      optimizationFrameRef.current = 0;
+      const pendingOptimization = pendingOptimizationRef.current;
+      pendingOptimizationRef.current = null;
+      if (!pendingOptimization) return;
+      setPathDraft({
+        pathIndex: pendingOptimization.pathIndex,
+        d: simplifyPathData(
+          pendingOptimization.baselineD,
+          pendingOptimization.strength,
+        ),
+      });
+    });
+  }
+
   function commitCommands(nextCommands: EditablePathCommand[]) {
     if (!activeSummary) return;
     const nextD = serializePathData(nextCommands);
@@ -185,7 +292,17 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
   function updateOptimization(nextStrength: number) {
     if (!activeSummary || !baselineD) return;
     setOptimization({ pathIndex: activeSummary.pathIndex, strength: nextStrength, baselineD });
-    onSvgTextChange(replacePathData(svgText, activeSummary.pathIndex, simplifyPathData(baselineD, nextStrength)));
+    scheduleOptimization(activeSummary.pathIndex, baselineD, nextStrength);
+  }
+
+  function commitOptimization(nextStrength: number) {
+    if (!activeSummary || !baselineD) return;
+    window.cancelAnimationFrame(optimizationFrameRef.current);
+    optimizationFrameRef.current = 0;
+    pendingOptimizationRef.current = null;
+    const nextD = simplifyPathData(baselineD, nextStrength);
+    setPathDraft(null);
+    publishPathData(nextD);
   }
 
   function screenDeltaToSvg(dx: number, dy: number, element: SVGSVGElement) {
@@ -416,7 +533,11 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
           onPointerUp={endPointer}
           viewBox={`0 0 ${viewWidth} ${viewHeight}`}
         >
-          <g transform={transform} dangerouslySetInnerHTML={{ __html: (draftD && activeSummary ? replacePathData(svgText, activeSummary.pathIndex, draftD) : svgText).replace(/^.*?<svg[^>]*>|<\/svg>\s*$/gs, "") }} />
+          <g
+            dangerouslySetInnerHTML={{ __html: svgInnerMarkup }}
+            ref={artworkRef}
+            transform={transform}
+          />
           {onlyPathSelected ? (
             <g className="svg-path-overlay" transform={transform}>
               <path className="svg-selected-path" d={displayedD} />
@@ -449,6 +570,7 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
             max={100}
             min={0}
             onChange={updateOptimization}
+            onChangeEnd={commitOptimization}
             step={1}
             unit="%"
             value={strength}
