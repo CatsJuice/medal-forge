@@ -4,6 +4,8 @@ import { Sparkles } from "lucide-react";
 import {
   PointerEvent,
   WheelEvent,
+  forwardRef,
+  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -43,6 +45,24 @@ interface HandleTarget {
   point: PathPoint;
   valueIndex: number;
 }
+
+const SvgArtwork = memo(
+  forwardRef<
+    SVGGElement,
+    {
+      markup: string;
+      transform: string;
+    }
+  >(function SvgArtwork({ markup, transform }, ref) {
+    return (
+      <g
+        dangerouslySetInnerHTML={{ __html: markup }}
+        ref={ref}
+        transform={transform}
+      />
+    );
+  }),
+);
 
 function getSvgViewBox(svgText: string) {
   const document = new DOMParser().parseFromString(svgText, "image/svg+xml");
@@ -533,8 +553,8 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
           onPointerUp={endPointer}
           viewBox={`0 0 ${viewWidth} ${viewHeight}`}
         >
-          <g
-            dangerouslySetInnerHTML={{ __html: svgInnerMarkup }}
+          <SvgArtwork
+            markup={svgInnerMarkup}
             ref={artworkRef}
             transform={transform}
           />
