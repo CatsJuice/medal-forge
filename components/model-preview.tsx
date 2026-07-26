@@ -176,6 +176,8 @@ export function ModelPreview(props: ModelPreviewProps) {
     () => () => {
       if (buildFrameRef.current !== null) {
         window.cancelAnimationFrame(buildFrameRef.current);
+        // Strict Mode replays this cleanup before mounting the effect again.
+        buildFrameRef.current = null;
       }
     },
     [],
