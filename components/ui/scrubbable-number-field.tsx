@@ -3,6 +3,7 @@
 import {
   PointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -40,6 +41,7 @@ export function ScrubbableNumberField({
   min,
   onChange,
   onChangeEnd,
+  onChangeStart,
   step,
   unit,
   value,
@@ -48,6 +50,7 @@ export function ScrubbableNumberField({
   min?: number;
   onChange: (value: number) => void;
   onChangeEnd?: (value: number) => void;
+  onChangeStart?: () => void;
   step: number;
   unit?: string;
   value: number;
@@ -57,10 +60,16 @@ export function ScrubbableNumberField({
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const onChangeEndRef = useRef(onChangeEnd);
+  const onChangeStartRef = useRef(onChangeStart);
   const dragCleanupRef = useRef<() => void>(() => undefined);
+  const isDraggingRef = useRef(false);
+  const propValueRef = useRef(value);
 
-  useEffect(() => {
-    valueRef.current = value;
+  useLayoutEffect(() => {
+    propValueRef.current = value;
+    if (!isDraggingRef.current) {
+      valueRef.current = value;
+    }
   }, [value]);
 
   useEffect(() => {
@@ -70,6 +79,10 @@ export function ScrubbableNumberField({
   useEffect(() => {
     onChangeEndRef.current = onChangeEnd;
   }, [onChangeEnd]);
+
+  useEffect(() => {
+    onChangeStartRef.current = onChangeStart;
+  }, [onChangeStart]);
 
   useEffect(() => () => dragCleanupRef.current(), []);
 
@@ -87,6 +100,9 @@ export function ScrubbableNumberField({
     if (event.button !== 0) return;
     event.preventDefault();
     dragCleanupRef.current();
+    valueRef.current = propValueRef.current;
+    isDraggingRef.current = true;
+    onChangeStartRef.current?.();
     const target = event.currentTarget;
     let isActive = true;
 
@@ -98,7 +114,10 @@ export function ScrubbableNumberField({
       document.removeEventListener("pointerlockchange", handlePointerLockChange);
       if (exitPointerLock && document.pointerLockElement === target) document.exitPointerLock();
       dragCleanupRef.current = () => undefined;
-      if (commit) onChangeEndRef.current?.(valueRef.current);
+      const finalValue = valueRef.current;
+      isDraggingRef.current = false;
+      if (commit) onChangeEndRef.current?.(finalValue);
+      valueRef.current = propValueRef.current;
     };
     const handleMouseMove = (mouseEvent: globalThis.MouseEvent) => {
       const delta = getNumericDragDelta(mouseEvent.movementX, step, min, max);
@@ -135,6 +154,7 @@ export function ScrubbableNumberField({
           onFocus={(event) => {
             setDraft(formatNumericValue(valueRef.current, step));
             setIsEditing(true);
+            onChangeStartRef.current?.();
             event.currentTarget.select();
           }}
           onKeyDown={(event) => {

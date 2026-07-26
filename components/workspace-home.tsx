@@ -325,6 +325,7 @@ export function WorkspaceHome() {
   const viewCommitTimerRef = useRef<number | null>(null);
   const livePreviewZoomTimerRef = useRef<number | null>(null);
   const snapshotVersionsRef = useRef<Record<string, string>>({});
+  const snapshotTaskTokensRef = useRef<Map<string, symbol>>(new Map());
   const livePreviewVersionsRef = useRef<Record<string, string>>({});
   const dragRef = useRef<{
     pointerId: number;
@@ -453,7 +454,7 @@ export function WorkspaceHome() {
     );
   }, []);
 
-  function clearLivePreviewState() {
+  const clearLivePreviewState = useCallback(() => {
     if (livePreviewZoomTimerRef.current !== null) {
       window.clearTimeout(livePreviewZoomTimerRef.current);
       livePreviewZoomTimerRef.current = null;
@@ -463,7 +464,29 @@ export function WorkspaceHome() {
     setLivePreviewDocuments({});
     setLoadingLivePreviews({});
     setReadyLivePreviews({});
-  }
+  }, []);
+
+  const handleLivePreviewUnavailable = useCallback(() => {
+    clearLivePreviewState();
+    setIsLivePreviewEnabled(false);
+  }, [clearLivePreviewState]);
+
+  const finishSnapshotTask = useCallback((workId: string, token: symbol) => {
+    if (snapshotTaskTokensRef.current.get(workId) !== token) {
+      return;
+    }
+
+    snapshotTaskTokensRef.current.delete(workId);
+    setLoadingSnapshots((current) => {
+      if (!current[workId]) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[workId];
+      return next;
+    });
+  }, []);
 
   function toggleLivePreviewMode() {
     setOpenMenuId(null);
@@ -522,6 +545,10 @@ export function WorkspaceHome() {
   }
 
   function openLivePreviewZoom(workId: string) {
+    if (!isLivePreviewEnabled || !readyLivePreviews[workId]) {
+      return;
+    }
+
     const livePreviewFrames = Array.from(
       viewportRef.current?.querySelectorAll<HTMLElement>(
         "[data-live-preview-id]",
@@ -612,6 +639,7 @@ export function WorkspaceHome() {
 
   useEffect(() => {
     let active = true;
+    const effectTaskTokens = new Map<string, symbol>();
 
     async function loadSnapshotsSequentially() {
       const orderedWorks = works
@@ -648,46 +676,51 @@ export function WorkspaceHome() {
           return;
         }
 
+        const taskToken = Symbol(work.id);
+        snapshotTaskTokensRef.current.set(work.id, taskToken);
+        effectTaskTokens.set(work.id, taskToken);
         setLoadingSnapshots((current) => ({
           ...current,
           [work.id]: true,
         }));
 
-        const snapshot = await generateWorkSnapshot(document);
-        if (!active) {
-          return;
-        }
+        try {
+          const snapshot = await generateWorkSnapshot(document);
+          if (!active) {
+            continue;
+          }
 
-        const nextDocument = await saveWorkSnapshotIfCurrent(
-          work.id,
-          document.document.updatedAt,
-          snapshot,
-        );
-        if (!active) {
-          return;
-        }
-        if (!nextDocument) {
-          continue;
-        }
-        snapshotVersionsRef.current[work.id] =
-          nextDocument.document.updatedAt;
+          const nextDocument = await saveWorkSnapshotIfCurrent(
+            work.id,
+            document.document.updatedAt,
+            snapshot,
+          );
+          if (!active) {
+            continue;
+          }
+          if (!nextDocument) {
+            continue;
+          }
+          snapshotVersionsRef.current[work.id] =
+            nextDocument.document.updatedAt;
 
-        const asset = getPrimarySvgAsset(nextDocument);
-        setWorks((current) =>
-          current.map((item) =>
-            item.id === work.id
-              ? {
-                  ...item,
-                  sourceFileName: asset.fileName,
-                  snapshotDataUrl: nextDocument.preview.snapshot?.dataUrl ?? null,
-                }
-              : item,
-          ),
-        );
-        setLoadingSnapshots((current) => ({
-          ...current,
-          [work.id]: false,
-        }));
+          const asset = getPrimarySvgAsset(nextDocument);
+          setWorks((current) =>
+            current.map((item) =>
+              item.id === work.id
+                ? {
+                    ...item,
+                    sourceFileName: asset.fileName,
+                    snapshotDataUrl:
+                      nextDocument.preview.snapshot?.dataUrl ?? null,
+                  }
+                : item,
+            ),
+          );
+        } finally {
+          effectTaskTokens.delete(work.id);
+          finishSnapshotTask(work.id, taskToken);
+        }
       }
     }
 
@@ -697,8 +730,12 @@ export function WorkspaceHome() {
 
     return () => {
       active = false;
+      for (const [workId, taskToken] of effectTaskTokens) {
+        finishSnapshotTask(workId, taskToken);
+      }
+      effectTaskTokens.clear();
     };
-  }, [isBooting, works]);
+  }, [finishSnapshotTask, isBooting, works]);
 
   useEffect(() => {
     if (isBooting || !isLivePreviewEnabled) {
@@ -1317,6 +1354,7 @@ export function WorkspaceHome() {
           <HomeLivePreviewLayer
             documents={livePreviewDocuments}
             onReady={markLivePreviewReady}
+            onUnavailable={handleLivePreviewUnavailable}
             preview={livePreviewZoom}
             ref={livePreviewLayerRef}
             rotations={livePreviewRotations}
@@ -1420,28 +1458,30 @@ export function WorkspaceHome() {
               liveDocument &&
               !loadingLivePreviews[work.id] ? (
                 <>
-                  <button
-                    aria-label={`Preview ${work.title}`}
-                    className="work-preview-zoom-trigger"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    onPointerDown={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    type="button"
-                  >
-                    <Eye size={16} />
-                  </button>
+                  {livePreviewReady ? (
+                    <button
+                      aria-label={`Preview ${work.title}`}
+                      className="work-preview-zoom-trigger"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      type="button"
+                    >
+                      <Eye size={16} />
+                    </button>
+                  ) : null}
                   <button
                     aria-label={`Edit ${work.title}`}
                     className="work-edit-trigger"

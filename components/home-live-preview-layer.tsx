@@ -49,6 +49,7 @@ export interface HomeLivePreviewZoom {
 interface HomeLivePreviewLayerProps {
   documents: Record<string, WorkDocument>;
   onReady: (workId: string) => void;
+  onUnavailable: () => void;
   preview: HomeLivePreviewZoom | null;
   rotations: Record<string, HomePreviewRotation>;
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -87,6 +88,80 @@ const DEFAULT_ROTATION: HomePreviewRotation = {
   x: HOME_PREVIEW_ROTATION_X,
   y: HOME_PREVIEW_ROTATION_Y,
 };
+
+function createRendererState(canvas: HTMLCanvasElement): RendererState {
+  let renderer: THREE.WebGLRenderer | null = null;
+  let pmremGenerator: THREE.PMREMGenerator | null = null;
+  let roomEnvironment: RoomEnvironment | null = null;
+  let environment: THREE.Texture | null = null;
+  let dimScene: THREE.Scene | null = null;
+  let dimGeometry: THREE.PlaneGeometry | null = null;
+  let dimMaterial: THREE.MeshBasicMaterial | null = null;
+
+  try {
+    renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      canvas,
+      powerPreference: "high-performance",
+    });
+    renderer.autoClear = false;
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1;
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(0, -7, 5.2);
+    camera.lookAt(0, 0, 0);
+
+    pmremGenerator = new THREE.PMREMGenerator(renderer);
+    roomEnvironment = new RoomEnvironment();
+    environment = pmremGenerator.fromScene(roomEnvironment).texture;
+    dimScene = new THREE.Scene();
+    const dimCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+    dimGeometry = new THREE.PlaneGeometry(2, 2);
+    dimMaterial = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      depthTest: false,
+      depthWrite: false,
+      opacity: 0,
+      transparent: true,
+    });
+    const dimMesh = new THREE.Mesh(dimGeometry, dimMaterial);
+    dimScene.add(dimMesh);
+
+    return {
+      camera,
+      dimCamera,
+      dimGeometry,
+      dimMaterial,
+      dimScene,
+      environment,
+      pmremGenerator,
+      renderer,
+      roomEnvironment,
+    };
+  } catch (error) {
+    dimGeometry?.dispose();
+    dimMaterial?.dispose();
+    dimScene?.clear();
+    environment?.dispose();
+    roomEnvironment?.dispose();
+    pmremGenerator?.dispose();
+
+    if (renderer) {
+      renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {
+        // The renderer can be only partially initialized after a WebGL failure.
+      }
+    }
+
+    throw error;
+  }
+}
 
 function easeOutCubic(value: number) {
   return 1 - Math.pow(1 - value, 3);
@@ -189,6 +264,7 @@ export const HomeLivePreviewLayer = forwardRef<
   {
     documents,
     onReady,
+    onUnavailable,
     preview,
     rotations,
     viewportRef,
@@ -213,6 +289,7 @@ export const HomeLivePreviewLayer = forwardRef<
     new Map(),
   );
   const onReadyRef = useRef(onReady);
+  const onUnavailableRef = useRef(onUnavailable);
   const workOrderKey = useMemo(
     () => works.map((work) => `${work.id}\t${work.updatedAt}`).join("\n"),
     [works],
@@ -276,6 +353,10 @@ export const HomeLivePreviewLayer = forwardRef<
   useEffect(() => {
     onReadyRef.current = onReady;
   }, [onReady]);
+
+  useEffect(() => {
+    onUnavailableRef.current = onUnavailable;
+  }, [onUnavailable]);
 
   useEffect(() => {
     renderRef.current = (now: number) => {
@@ -460,17 +541,13 @@ export const HomeLivePreviewLayer = forwardRef<
       return undefined;
     }
 
-    let renderer: THREE.WebGLRenderer;
+    let state: RendererState;
 
     try {
-      renderer = new THREE.WebGLRenderer({
-        alpha: true,
-        antialias: true,
-        canvas,
-        powerPreference: "high-performance",
-      });
+      state = createRendererState(canvas);
     } catch (error) {
       console.warn("Unable to initialize home live previews.", error);
+      onUnavailableRef.current();
       return undefined;
     }
 
@@ -481,33 +558,7 @@ export const HomeLivePreviewLayer = forwardRef<
       }
     }
 
-    renderer.autoClear = false;
-    renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1;
-
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, -7, 5.2);
-    camera.lookAt(0, 0, 0);
-
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnvironment = new RoomEnvironment();
-    const environment = pmremGenerator.fromScene(roomEnvironment).texture;
-    const dimScene = new THREE.Scene();
-    const dimCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
-    const dimGeometry = new THREE.PlaneGeometry(2, 2);
-    const dimMaterial = new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      depthTest: false,
-      depthWrite: false,
-      opacity: 0,
-      transparent: true,
-    });
-    const dimMesh = new THREE.Mesh(dimGeometry, dimMaterial);
-    dimScene.add(dimMesh);
-
-    stateRef.current = {
+    const {
       camera,
       dimCamera,
       dimGeometry,
@@ -517,7 +568,8 @@ export const HomeLivePreviewLayer = forwardRef<
       pmremGenerator,
       renderer,
       roomEnvironment,
-    };
+    } = state;
+    stateRef.current = state;
     requestRender();
 
     const resizeObserver = new ResizeObserver(() => requestRender());

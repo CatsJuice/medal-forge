@@ -184,6 +184,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const [isViewportTransitioning, setIsViewportTransitioning] = useState(false);
   const [settings, setSettings] = useState<MedalSettings>(DEFAULT_SETTINGS);
   const [svgText, setSvgText] = useState(DEFAULT_SVG);
+  const [svgTextPreview, setSvgTextPreview] = useState<string | null>(null);
   const [fileName, setFileName] = useState(DEFAULT_FILE_NAME);
   const defaultTitle = createWorkTitle(DEFAULT_FILE_NAME);
   const [workMeta, setWorkMeta] = useState(() => {
@@ -375,6 +376,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       latestEditorSnapshotRef.current = snapshot;
       setFileName(snapshot.fileName);
       setSettings(snapshot.settings);
+      setSvgTextPreview(null);
       setSvgText(snapshot.svgText);
       setSelectedPathIndexes(snapshot.selectedPathIndexes);
       selectionAnchorRef.current = snapshot.selectedPathIndexes[0] ?? null;
@@ -543,6 +545,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const applyWorkDocument = useCallback((document: WorkDocument) => {
     const asset = getPrimarySvgAsset(document);
 
+    setSvgTextPreview(null);
     setSvgText(asset.text);
     setFileName(asset.fileName);
     setSettings(document.scene.settings);
@@ -685,10 +688,12 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
   function updateSvgText(nextSvgText: string) {
     if (nextSvgText === svgText) {
+      setSvgTextPreview(null);
       return;
     }
 
     recordEditorHistory("svg-path");
+    setSvgTextPreview(null);
     setSvgText(nextSvgText);
   }
 
@@ -1287,6 +1292,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
       flushSync(() => {
         resetForNewWork(file.name, !hasPersistedWork);
+        setSvgTextPreview(null);
         setSvgText(text);
         setFileName(file.name);
         setSettings(nextSettings);
@@ -1729,6 +1735,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 activeSummary={activeSummary}
                 backgroundColor={settings.canvas.backgroundColor}
                 onSvgTextChange={updateSvgText}
+                onSvgTextPreviewChange={setSvgTextPreview}
                 selectedPathIndexes={selectedPathIndexes}
                 svgText={svgText}
               />
@@ -1739,7 +1746,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                   highlightedPathIndex={hoveredPathIndex}
                   isLayoutTransitioning={isViewportTransitioning}
                   settings={settings}
-                  svgText={svgText}
+                  svgText={svgTextPreview ?? svgText}
                 />
               </Suspense>
             </div>
