@@ -4,13 +4,12 @@ import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import * as THREE from "three";
-import { RoomEnvironment as ThreeRoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { LocalRoomEnvironment } from "@/components/local-room-environment";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
 import {
   buildMedalGroup,
@@ -56,34 +55,6 @@ function MedalModel({
   }, [group]);
 
   return <primitive object={group} />;
-}
-
-function LocalRoomEnvironment() {
-  const getThreeState = useThree((state) => state.get);
-  const invalidate = useThree((state) => state.invalidate);
-
-  useLayoutEffect(() => {
-    const { gl, scene } = getThreeState();
-    const previousEnvironment = scene.environment;
-    const generator = new THREE.PMREMGenerator(gl);
-    const room = new ThreeRoomEnvironment();
-    const renderTarget = generator.fromScene(room, 0.04);
-
-    room.dispose();
-    generator.dispose();
-    scene.environment = renderTarget.texture;
-    invalidate();
-
-    return () => {
-      if (scene.environment === renderTarget.texture) {
-        scene.environment = previousEnvironment;
-      }
-      renderTarget.dispose();
-      invalidate();
-    };
-  }, [getThreeState, invalidate]);
-
-  return null;
 }
 
 function AnimatedCameraResizer({ active }: { active: boolean }) {

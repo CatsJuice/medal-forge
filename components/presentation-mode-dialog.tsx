@@ -1,6 +1,6 @@
 "use client";
 
-import { Environment, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Download,
@@ -9,14 +9,9 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import {
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { LocalRoomEnvironment } from "@/components/local-room-environment";
 import {
   Button,
   FieldGrid,
@@ -317,9 +312,7 @@ function PresentationPreview({
             settings={settings}
             svgText={svgText}
           />
-          <Suspense fallback={null}>
-            <Environment preset="city" />
-          </Suspense>
+          <LocalRoomEnvironment />
           <OrbitControls
             makeDefault
             enablePan={false}
