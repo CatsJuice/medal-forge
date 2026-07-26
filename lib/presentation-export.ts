@@ -527,6 +527,7 @@ function disposeRenderContext(context: RenderContext) {
   disposables?.roomEnvironment.dispose();
   disposables?.pmremGenerator.dispose();
   context.renderer.dispose();
+  context.renderer.forceContextLoss();
 }
 
 async function loadPresentationProResEncoder(

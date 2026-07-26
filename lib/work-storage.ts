@@ -1,6 +1,10 @@
 "use client";
 
-import type { SavedWorkSummary, WorkDocument } from "@/lib/types";
+import type {
+  SavedWorkSummary,
+  WorkDocument,
+  WorkSnapshot,
+} from "@/lib/types";
 import {
   getPrimarySvgAsset,
   isWorkDocument,
@@ -69,6 +73,53 @@ function toSavedWorkSummary(document: WorkDocument): SavedWorkSummary {
 
 export async function saveWorkDocument(document: WorkDocument): Promise<void> {
   await withWorkStore("readwrite", (store) => store.put(document));
+}
+
+export async function saveWorkSnapshotIfCurrent(
+  id: string,
+  expectedUpdatedAt: string,
+  snapshot: WorkSnapshot,
+): Promise<WorkDocument | null> {
+  const database = await openWorkspaceDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(WORK_STORE, "readwrite");
+    const store = transaction.objectStore(WORK_STORE);
+    const request = store.get(id);
+    let savedDocument: WorkDocument | null = null;
+
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      if (!isWorkDocument(request.result)) {
+        return;
+      }
+
+      const current = normalizeWorkDocument(request.result);
+      if (current.document.updatedAt !== expectedUpdatedAt) {
+        return;
+      }
+
+      savedDocument = {
+        ...current,
+        preview: {
+          snapshot,
+        },
+      };
+      store.put(savedDocument);
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      resolve(savedDocument);
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error);
+    };
+  });
 }
 
 export async function deleteWorkDocument(id: string): Promise<void> {

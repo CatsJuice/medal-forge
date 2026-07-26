@@ -1,9 +1,15 @@
 "use client";
 
-import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
+import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import * as THREE from "three";
+import { LocalRoomEnvironment } from "@/components/local-room-environment";
 import { DEFAULT_SETTINGS } from "@/lib/defaults";
 import {
   buildMedalGroup,
@@ -21,6 +27,11 @@ interface ModelPreviewProps {
   svgText: string;
   settings: MedalSettings;
   highlightedPathIndex: number | null;
+}
+
+interface ModelBuildInput {
+  settings: MedalSettings;
+  svgText: string;
 }
 
 function MedalModel({
@@ -130,9 +141,51 @@ export function ModelPreview(props: ModelPreviewProps) {
       props.settings.shapeSettings,
     ],
   );
+  const [buildInput, setBuildInput] = useState<ModelBuildInput>(
+    () => ({
+      settings: modelSettings,
+      svgText: props.svgText,
+    }),
+  );
+  const latestBuildInputRef = useRef<ModelBuildInput>(buildInput);
+  const buildFrameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    latestBuildInputRef.current = {
+      settings: modelSettings,
+      svgText: props.svgText,
+    };
+
+    if (buildFrameRef.current !== null) {
+      return;
+    }
+
+    buildFrameRef.current = window.requestAnimationFrame(() => {
+      buildFrameRef.current = null;
+      const nextInput = latestBuildInputRef.current;
+      setBuildInput((current) =>
+        current.settings === nextInput.settings &&
+        current.svgText === nextInput.svgText
+          ? current
+          : nextInput,
+      );
+    });
+  }, [modelSettings, props.svgText]);
+
+  useEffect(
+    () => () => {
+      if (buildFrameRef.current !== null) {
+        window.cancelAnimationFrame(buildFrameRef.current);
+        // Strict Mode replays this cleanup before mounting the effect again.
+        buildFrameRef.current = null;
+      }
+    },
+    [],
+  );
+
   const shadowKey = useMemo(
-    () => `${props.svgText}\n${JSON.stringify(modelSettings)}`,
-    [modelSettings, props.svgText],
+    () => `${buildInput.svgText}\n${JSON.stringify(buildInput.settings)}`,
+    [buildInput],
   );
 
   return (
@@ -158,25 +211,27 @@ export function ModelPreview(props: ModelPreviewProps) {
           position={[4.5, -5.5, 8]}
         />
         <directionalLight intensity={0.65} position={[-5, 3, 4]} />
-        <Suspense fallback={null}>
-          <AnimatedCameraResizer active={Boolean(props.isLayoutTransitioning)} />
-          <group rotation={[HOME_PREVIEW_ROTATION_X, HOME_PREVIEW_ROTATION_Y, 0]}>
-            <MedalModel {...props} settings={modelSettings} />
-          </group>
-          <Environment preset="city" />
-          {props.settings.canvas.showShadows ? (
-            <ContactShadows
-              frames={1}
-              key={shadowKey}
-              opacity={0.34}
-              position={[0, 0, -0.54]}
-              scale={8}
-              blur={2.4}
-              far={4}
-            />
-          ) : null}
-          {props.settings.canvas.showGrid ? <FloorGrid /> : null}
-        </Suspense>
+        <AnimatedCameraResizer active={Boolean(props.isLayoutTransitioning)} />
+        <group rotation={[HOME_PREVIEW_ROTATION_X, HOME_PREVIEW_ROTATION_Y, 0]}>
+          <MedalModel
+            highlightedPathIndex={props.highlightedPathIndex}
+            settings={buildInput.settings}
+            svgText={buildInput.svgText}
+          />
+        </group>
+        <LocalRoomEnvironment />
+        {props.settings.canvas.showShadows ? (
+          <ContactShadows
+            frames={1}
+            key={shadowKey}
+            opacity={0.34}
+            position={[0, 0, -0.54]}
+            scale={8}
+            blur={2.4}
+            far={4}
+          />
+        ) : null}
+        {props.settings.canvas.showGrid ? <FloorGrid /> : null}
         <OrbitControls
           makeDefault
           enableDamping

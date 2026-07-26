@@ -49,6 +49,8 @@ type AdaptiveCurve = THREE.Curve<THREE.Vector2> & {
 };
 
 const SVG_LAYER_STEP = 0.004;
+const SHAPE_BOUNDS_CURVE_SEGMENTS = 24;
+const HIGHLIGHT_OUTLINE_SUFFIX = " hover highlight";
 const MODEL_QUALITY_TOLERANCE_PRECISION_PRODUCT = 0.036;
 const POINT_EPSILON = 1e-8;
 const ATTR_PATTERN = /([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
@@ -268,16 +270,17 @@ function computeBounds(records: SvgShapeRecord[]): ShapeBounds {
   const box = new THREE.Box2();
 
   for (const record of records) {
-    const geometry = new THREE.ShapeGeometry(record.shape, 24);
-    geometry.computeBoundingBox();
-    const bounds = geometry.boundingBox;
+    const points = record.shape.extractPoints(SHAPE_BOUNDS_CURVE_SEGMENTS);
 
-    if (bounds) {
-      box.expandByPoint(new THREE.Vector2(bounds.min.x, bounds.min.y));
-      box.expandByPoint(new THREE.Vector2(bounds.max.x, bounds.max.y));
+    for (const point of points.shape) {
+      box.expandByPoint(point);
     }
 
-    geometry.dispose();
+    for (const hole of points.holes) {
+      for (const point of hole) {
+        box.expandByPoint(point);
+      }
+    }
   }
 
   if (box.isEmpty()) {
@@ -564,7 +567,6 @@ function createSvgGeometry(
 
   geometry.translate(-bounds.centerX, -bounds.centerY, 0);
   geometry.scale(scale, -scale, scale);
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -648,6 +650,15 @@ function addEmptyPlaceholder(group: THREE.Group) {
   group.add(mesh);
 }
 
+function isHighlightOutline(
+  object: THREE.Object3D,
+): object is THREE.LineSegments {
+  return (
+    object instanceof THREE.LineSegments &&
+    object.name.endsWith(HIGHLIGHT_OUTLINE_SUFFIX)
+  );
+}
+
 function addHighlightOutline(mesh: THREE.Mesh) {
   const edges = new THREE.EdgesGeometry(mesh.geometry, 16);
   const material = new THREE.LineBasicMaterial({
@@ -657,23 +668,23 @@ function addHighlightOutline(mesh: THREE.Mesh) {
     opacity: 0.95,
   });
   const outline = new THREE.LineSegments(edges, material);
-  outline.name = `${mesh.name} hover highlight`;
+  outline.name = `${mesh.name}${HIGHLIGHT_OUTLINE_SUFFIX}`;
   outline.renderOrder = 999;
   outline.userData.pathIndex = mesh.userData.pathIndex;
   outline.userData.pathName = mesh.userData.pathName;
   mesh.add(outline);
+  return outline;
 }
 
 export function updateMedalGroupHighlight(
   group: THREE.Group,
   highlightedPathIndex: number | null,
 ) {
-  const outlines: THREE.LineSegments[] = [];
-  let highlightedMesh: THREE.Mesh | null = null;
+  const target: { mesh: THREE.Mesh | null } = { mesh: null };
 
   group.traverse((child) => {
-    if (child instanceof THREE.LineSegments && child.name.endsWith("hover highlight")) {
-      outlines.push(child);
+    if (isHighlightOutline(child)) {
+      child.visible = false;
       return;
     }
 
@@ -681,23 +692,14 @@ export function updateMedalGroupHighlight(
       child instanceof THREE.Mesh &&
       child.userData.pathIndex === highlightedPathIndex
     ) {
-      highlightedMesh = child;
+      target.mesh = child;
     }
   });
 
-  for (const outline of outlines) {
-    outline.removeFromParent();
-    outline.geometry.dispose();
-    const materials = Array.isArray(outline.material)
-      ? outline.material
-      : [outline.material];
-    for (const material of materials) {
-      material.dispose();
-    }
-  }
-
+  const highlightedMesh = target.mesh;
   if (highlightedMesh) {
-    addHighlightOutline(highlightedMesh);
+    const outline = highlightedMesh.children.find(isHighlightOutline);
+    (outline ?? addHighlightOutline(highlightedMesh)).visible = true;
   }
 }
 

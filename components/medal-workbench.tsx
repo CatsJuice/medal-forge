@@ -40,7 +40,6 @@ import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { ModelPreview } from "@/components/model-preview";
 import { SvgPathEditor } from "@/components/svg-path-editor";
 import {
   Button,
@@ -74,7 +73,7 @@ import {
   getPrimarySvgAsset,
 } from "@/lib/work-document";
 import { getWorkDocument, saveWorkDocument } from "@/lib/work-storage";
-import { generateWorkSnapshot, needsSnapshot } from "@/lib/snapshot";
+import { needsSnapshot } from "@/lib/snapshot-metadata";
 import { requestIdleTask } from "@/lib/idle";
 import { useI18n } from "@/lib/i18n";
 import type {
@@ -93,6 +92,12 @@ import type {
 const PresentationModeDialog = lazy(() =>
   import("@/components/presentation-mode-dialog").then((module) => ({
     default: module.PresentationModeDialog,
+  })),
+);
+
+const ModelPreview = lazy(() =>
+  import("@/components/model-preview").then((module) => ({
+    default: module.ModelPreview,
   })),
 );
 
@@ -179,6 +184,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const [isViewportTransitioning, setIsViewportTransitioning] = useState(false);
   const [settings, setSettings] = useState<MedalSettings>(DEFAULT_SETTINGS);
   const [svgText, setSvgText] = useState(DEFAULT_SVG);
+  const [svgTextPreview, setSvgTextPreview] = useState<string | null>(null);
   const [fileName, setFileName] = useState(DEFAULT_FILE_NAME);
   const defaultTitle = createWorkTitle(DEFAULT_FILE_NAME);
   const [workMeta, setWorkMeta] = useState(() => {
@@ -370,6 +376,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
       latestEditorSnapshotRef.current = snapshot;
       setFileName(snapshot.fileName);
       setSettings(snapshot.settings);
+      setSvgTextPreview(null);
       setSvgText(snapshot.svgText);
       setSelectedPathIndexes(snapshot.selectedPathIndexes);
       selectionAnchorRef.current = snapshot.selectedPathIndexes[0] ?? null;
@@ -485,6 +492,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
     if (refreshSnapshot && needsSnapshot(document)) {
       try {
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
         const snapshot = await generateWorkSnapshot(document);
         document = {
           ...document,
@@ -537,6 +545,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const applyWorkDocument = useCallback((document: WorkDocument) => {
     const asset = getPrimarySvgAsset(document);
 
+    setSvgTextPreview(null);
     setSvgText(asset.text);
     setFileName(asset.fileName);
     setSettings(document.scene.settings);
@@ -679,10 +688,12 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
   function updateSvgText(nextSvgText: string) {
     if (nextSvgText === svgText) {
+      setSvgTextPreview(null);
       return;
     }
 
     recordEditorHistory("svg-path");
+    setSvgTextPreview(null);
     setSvgText(nextSvgText);
   }
 
@@ -1281,6 +1292,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
       flushSync(() => {
         resetForNewWork(file.name, !hasPersistedWork);
+        setSvgTextPreview(null);
         setSvgText(text);
         setFileName(file.name);
         setSettings(nextSettings);
@@ -1383,6 +1395,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
     if (needsSnapshot(document)) {
       try {
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
         const snapshot = await generateWorkSnapshot(document);
         document = {
           ...document,
@@ -1722,17 +1735,20 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 activeSummary={activeSummary}
                 backgroundColor={settings.canvas.backgroundColor}
                 onSvgTextChange={updateSvgText}
+                onSvgTextPreviewChange={setSvgTextPreview}
                 selectedPathIndexes={selectedPathIndexes}
                 svgText={svgText}
               />
             </div>
             <div className="model-preview-slot">
-              <ModelPreview
-                highlightedPathIndex={hoveredPathIndex}
-                isLayoutTransitioning={isViewportTransitioning}
-                settings={settings}
-                svgText={svgText}
-              />
+              <Suspense fallback={<div className="canvas-wrap" />}>
+                <ModelPreview
+                  highlightedPathIndex={hoveredPathIndex}
+                  isLayoutTransitioning={isViewportTransitioning}
+                  settings={settings}
+                  svgText={svgTextPreview ?? svgText}
+                />
+              </Suspense>
             </div>
           </div>
           <div className="canvas-settings" aria-label={t("Viewport toolbar")}>

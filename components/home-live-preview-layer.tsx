@@ -49,6 +49,7 @@ export interface HomeLivePreviewZoom {
 interface HomeLivePreviewLayerProps {
   documents: Record<string, WorkDocument>;
   onReady: (workId: string) => void;
+  onUnavailable: () => void;
   preview: HomeLivePreviewZoom | null;
   rotations: Record<string, HomePreviewRotation>;
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -57,6 +58,7 @@ interface HomeLivePreviewLayerProps {
 
 export interface HomeLivePreviewLayerHandle {
   requestRender: () => void;
+  setRotation: (workId: string, rotation: HomePreviewRotation) => void;
 }
 
 interface PreviewEntry {
@@ -86,6 +88,80 @@ const DEFAULT_ROTATION: HomePreviewRotation = {
   x: HOME_PREVIEW_ROTATION_X,
   y: HOME_PREVIEW_ROTATION_Y,
 };
+
+function createRendererState(canvas: HTMLCanvasElement): RendererState {
+  let renderer: THREE.WebGLRenderer | null = null;
+  let pmremGenerator: THREE.PMREMGenerator | null = null;
+  let roomEnvironment: RoomEnvironment | null = null;
+  let environment: THREE.Texture | null = null;
+  let dimScene: THREE.Scene | null = null;
+  let dimGeometry: THREE.PlaneGeometry | null = null;
+  let dimMaterial: THREE.MeshBasicMaterial | null = null;
+
+  try {
+    renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      canvas,
+      powerPreference: "high-performance",
+    });
+    renderer.autoClear = false;
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1;
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(0, -7, 5.2);
+    camera.lookAt(0, 0, 0);
+
+    pmremGenerator = new THREE.PMREMGenerator(renderer);
+    roomEnvironment = new RoomEnvironment();
+    environment = pmremGenerator.fromScene(roomEnvironment).texture;
+    dimScene = new THREE.Scene();
+    const dimCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+    dimGeometry = new THREE.PlaneGeometry(2, 2);
+    dimMaterial = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      depthTest: false,
+      depthWrite: false,
+      opacity: 0,
+      transparent: true,
+    });
+    const dimMesh = new THREE.Mesh(dimGeometry, dimMaterial);
+    dimScene.add(dimMesh);
+
+    return {
+      camera,
+      dimCamera,
+      dimGeometry,
+      dimMaterial,
+      dimScene,
+      environment,
+      pmremGenerator,
+      renderer,
+      roomEnvironment,
+    };
+  } catch (error) {
+    dimGeometry?.dispose();
+    dimMaterial?.dispose();
+    dimScene?.clear();
+    environment?.dispose();
+    roomEnvironment?.dispose();
+    pmremGenerator?.dispose();
+
+    if (renderer) {
+      renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {
+        // The renderer can be only partially initialized after a WebGL failure.
+      }
+    }
+
+    throw error;
+  }
+}
 
 function easeOutCubic(value: number) {
   return 1 - Math.pow(1 - value, 3);
@@ -166,6 +242,21 @@ function isRectVisible(rect: DOMRect, rootRect: DOMRect) {
   );
 }
 
+function updateCameraAspect(
+  camera: THREE.PerspectiveCamera,
+  width: number,
+  height: number,
+) {
+  const aspect = width / height;
+
+  if (Math.abs(camera.aspect - aspect) <= 1e-6) {
+    return;
+  }
+
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
+
 export const HomeLivePreviewLayer = forwardRef<
   HomeLivePreviewLayerHandle,
   HomeLivePreviewLayerProps
@@ -173,6 +264,7 @@ export const HomeLivePreviewLayer = forwardRef<
   {
     documents,
     onReady,
+    onUnavailable,
     preview,
     rotations,
     viewportRef,
@@ -183,15 +275,21 @@ export const HomeLivePreviewLayer = forwardRef<
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<RendererState | null>(null);
   const entriesRef = useRef<Map<string, PreviewEntry>>(new Map());
+  const framesByIdRef = useRef<Map<string, HTMLElement>>(new Map());
   const renderRef = useRef<(now: number) => void>(() => {
     return undefined;
   });
   const renderFrameRef = useRef<number | null>(null);
+  const contextLossTimerRef = useRef<number | null>(null);
   const readyWorkIdsRef = useRef<Set<string>>(new Set());
   const worksRef = useRef(works);
   const previewRef = useRef(preview);
   const rotationsRef = useRef(rotations);
+  const rotationOverridesRef = useRef<Map<string, HomePreviewRotation>>(
+    new Map(),
+  );
   const onReadyRef = useRef(onReady);
+  const onUnavailableRef = useRef(onUnavailable);
   const workOrderKey = useMemo(
     () => works.map((work) => `${work.id}\t${work.updatedAt}`).join("\n"),
     [works],
@@ -212,7 +310,34 @@ export const HomeLivePreviewLayer = forwardRef<
     });
   }, []);
 
-  useImperativeHandle(ref, () => ({ requestRender }), [requestRender]);
+  const setRotation = useCallback(
+    (workId: string, rotation: HomePreviewRotation) => {
+      rotationOverridesRef.current.set(workId, rotation);
+      requestRender();
+    },
+    [requestRender],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({ requestRender, setRotation }),
+    [requestRender, setRotation],
+  );
+
+  useEffect(() => {
+    const framesById = new Map<string, HTMLElement>();
+
+    viewportRef.current
+      ?.querySelectorAll<HTMLElement>("[data-live-preview-id]")
+      .forEach((element) => {
+        const workId = element.dataset.livePreviewId;
+        if (workId) {
+          framesById.set(workId, element);
+        }
+      });
+    framesByIdRef.current = framesById;
+    requestRender();
+  }, [requestRender, viewportRef, workOrderKey]);
 
   useEffect(() => {
     previewRef.current = preview;
@@ -221,12 +346,17 @@ export const HomeLivePreviewLayer = forwardRef<
 
   useEffect(() => {
     rotationsRef.current = rotations;
+    rotationOverridesRef.current.clear();
     requestRender();
   }, [requestRender, rotations]);
 
   useEffect(() => {
     onReadyRef.current = onReady;
   }, [onReady]);
+
+  useEffect(() => {
+    onUnavailableRef.current = onUnavailable;
+  }, [onUnavailable]);
 
   useEffect(() => {
     renderRef.current = (now: number) => {
@@ -254,15 +384,7 @@ export const HomeLivePreviewLayer = forwardRef<
         state.renderer.setSize(width, height, false);
       }
 
-      const framesById = new Map<string, HTMLElement>();
-      viewport
-        .querySelectorAll<HTMLElement>("[data-live-preview-id]")
-        .forEach((element) => {
-          const workId = element.dataset.livePreviewId;
-          if (workId) {
-            framesById.set(workId, element);
-          }
-        });
+      const framesById = framesByIdRef.current;
 
       state.renderer.setScissorTest(false);
       state.renderer.clear();
@@ -288,7 +410,10 @@ export const HomeLivePreviewLayer = forwardRef<
           continue;
         }
 
-        const rotation = rotationsRef.current[work.id] ?? DEFAULT_ROTATION;
+        const rotation =
+          rotationOverridesRef.current.get(work.id) ??
+          rotationsRef.current[work.id] ??
+          DEFAULT_ROTATION;
         if (entry.introStart === null) {
           entry.introStart = now;
         }
@@ -317,8 +442,7 @@ export const HomeLivePreviewLayer = forwardRef<
         const viewportHeight = rect.height;
         const bottom = height - top - viewportHeight;
 
-        state.camera.aspect = viewportWidth / viewportHeight;
-        state.camera.updateProjectionMatrix();
+        updateCameraAspect(state.camera, viewportWidth, viewportHeight);
         state.renderer.setViewport(left, bottom, viewportWidth, viewportHeight);
         state.renderer.setScissor(left, bottom, viewportWidth, viewportHeight);
         state.renderer.clearDepth();
@@ -358,6 +482,7 @@ export const HomeLivePreviewLayer = forwardRef<
               ? lerpRect(previewState.fromRect, targetRect, progress)
               : lerpRect(targetRect, previewState.fromRect, progress);
           const rotation =
+            rotationOverridesRef.current.get(previewState.workId) ??
             rotationsRef.current[previewState.workId] ?? DEFAULT_ROTATION;
           const spin =
             previewState.phase === "opening"
@@ -371,8 +496,7 @@ export const HomeLivePreviewLayer = forwardRef<
           const viewportHeight = rect.height;
           const bottom = height - rect.top - viewportHeight;
 
-          state.camera.aspect = viewportWidth / viewportHeight;
-          state.camera.updateProjectionMatrix();
+          updateCameraAspect(state.camera, viewportWidth, viewportHeight);
           state.renderer.setViewport(
             rect.left,
             bottom,
@@ -411,44 +535,30 @@ export const HomeLivePreviewLayer = forwardRef<
   }, [requestRender, viewportRef]);
 
   useEffect(() => {
+    const pendingContextLossTimer = contextLossTimerRef.current;
     const canvas = canvasRef.current;
     if (!canvas) {
       return undefined;
     }
 
-    const renderer = new THREE.WebGLRenderer({
-      alpha: true,
-      antialias: true,
-      canvas,
-      powerPreference: "high-performance",
-    });
-    renderer.autoClear = false;
-    renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1;
+    let state: RendererState;
 
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, -7, 5.2);
-    camera.lookAt(0, 0, 0);
+    try {
+      state = createRendererState(canvas);
+    } catch (error) {
+      console.warn("Unable to initialize home live previews.", error);
+      onUnavailableRef.current();
+      return undefined;
+    }
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnvironment = new RoomEnvironment();
-    const environment = pmremGenerator.fromScene(roomEnvironment).texture;
-    const dimScene = new THREE.Scene();
-    const dimCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
-    const dimGeometry = new THREE.PlaneGeometry(2, 2);
-    const dimMaterial = new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      depthTest: false,
-      depthWrite: false,
-      opacity: 0,
-      transparent: true,
-    });
-    const dimMesh = new THREE.Mesh(dimGeometry, dimMaterial);
-    dimScene.add(dimMesh);
+    if (pendingContextLossTimer !== null) {
+      window.clearTimeout(pendingContextLossTimer);
+      if (contextLossTimerRef.current === pendingContextLossTimer) {
+        contextLossTimerRef.current = null;
+      }
+    }
 
-    stateRef.current = {
+    const {
       camera,
       dimCamera,
       dimGeometry,
@@ -458,7 +568,8 @@ export const HomeLivePreviewLayer = forwardRef<
       pmremGenerator,
       renderer,
       roomEnvironment,
-    };
+    } = state;
+    stateRef.current = state;
     requestRender();
 
     const resizeObserver = new ResizeObserver(() => requestRender());
@@ -468,6 +579,7 @@ export const HomeLivePreviewLayer = forwardRef<
 
     const entries = entriesRef.current;
     const readyWorkIds = readyWorkIdsRef.current;
+    const rotationOverrides = rotationOverridesRef.current;
 
     return () => {
       resizeObserver.disconnect();
@@ -480,6 +592,8 @@ export const HomeLivePreviewLayer = forwardRef<
         disposeEntry(entry);
       }
       entries.clear();
+      framesByIdRef.current.clear();
+      rotationOverrides.clear();
       readyWorkIds.clear();
       dimGeometry.dispose();
       dimMaterial.dispose();
@@ -488,6 +602,14 @@ export const HomeLivePreviewLayer = forwardRef<
       roomEnvironment.dispose();
       pmremGenerator.dispose();
       renderer.dispose();
+      const contextLossTimer = window.setTimeout(() => {
+        renderer.forceContextLoss();
+
+        if (contextLossTimerRef.current === contextLossTimer) {
+          contextLossTimerRef.current = null;
+        }
+      }, 0);
+      contextLossTimerRef.current = contextLossTimer;
       stateRef.current = null;
     };
   }, [requestRender, viewportRef]);

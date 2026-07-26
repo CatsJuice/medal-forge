@@ -1,12 +1,7 @@
-import {
-  exportMedalModel,
-} from "@/lib/export-model";
-import {
-  exportPresentationAnimation,
-} from "@/lib/presentation-export";
 import { getModelExportOption } from "@/lib/model-export-options";
 import { getPresentationExportOption } from "@/lib/presentation-export-options";
 import type {
+  ExportProgressUpdate,
   ExportWorkerMessage,
   ExportWorkerRequest,
 } from "@/lib/export-worker-types";
@@ -242,37 +237,37 @@ self.onmessage = async (event: MessageEvent<ExportWorkerRequest>) => {
   const request = event.data;
 
   try {
-    const blob =
-      request.kind === "presentation"
-        ? await exportPresentationAnimation(
-            request.svgText,
-            request.settings,
-            request.format,
-            request.config,
-            {
-              onProgress: (progress) => {
-                postWorkerMessage({
-                  id: request.id,
-                  progress,
-                  type: "progress",
-                });
-              },
-            },
-          )
-        : await exportMedalModel(
-            request.svgText,
-            request.settings,
-            request.format,
-            {
-              onProgress: (progress) => {
-                postWorkerMessage({
-                  id: request.id,
-                  progress,
-                  type: "progress",
-                });
-              },
-            },
-          );
+    const onProgress = (progress: ExportProgressUpdate) => {
+      postWorkerMessage({
+        id: request.id,
+        progress,
+        type: "progress",
+      });
+    };
+    const blob = await (async () => {
+      if (request.kind === "presentation") {
+        const { exportPresentationAnimation } = await import(
+          "@/lib/presentation-export"
+        );
+
+        return exportPresentationAnimation(
+          request.svgText,
+          request.settings,
+          request.format,
+          request.config,
+          { onProgress },
+        );
+      }
+
+      const { exportMedalModel } = await import("@/lib/export-model");
+
+      return exportMedalModel(
+        request.svgText,
+        request.settings,
+        request.format,
+        { onProgress },
+      );
+    })();
     const buffer = await blob.arrayBuffer();
 
     postWorkerMessage(

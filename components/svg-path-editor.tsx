@@ -1,7 +1,15 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { PointerEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  PointerEvent,
+  WheelEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ScrubbableNumberField } from "@/components/ui/scrubbable-number-field";
 import {
   commandEndpoint,
@@ -19,6 +27,7 @@ interface SvgPathEditorProps {
   activeSummary?: SvgPathSummary;
   backgroundColor: string;
   onSvgTextChange: (svgText: string) => void;
+  onSvgTextPreviewChange: (svgText: string | null) => void;
   selectedPathIndexes: number[];
   svgText: string;
 }
@@ -34,6 +43,13 @@ interface HandleTarget {
   key: "c1" | "c2";
   point: PathPoint;
   valueIndex: number;
+}
+
+interface OptimizationInteraction {
+  baselineD: string;
+  pathIndex: number;
+  previewActive: boolean;
+  startingD: string;
 }
 
 function getSvgViewBox(svgText: string) {
@@ -96,22 +112,59 @@ function convertLineToCubic(
   };
 }
 
-export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange, selectedPathIndexes, svgText }: SvgPathEditorProps) {
+export function SvgPathEditor({
+  activeSummary,
+  backgroundColor,
+  onSvgTextChange,
+  onSvgTextPreviewChange,
+  selectedPathIndexes,
+  svgText,
+}: SvgPathEditorProps) {
   const { t } = useI18n();
   const [viewport, setViewport] = useState({ zoom: 1, pan: { x: 0, y: 0 } });
   const { pan, zoom } = viewport;
-  const [pathDraft, setPathDraft] = useState<{ pathIndex: number; d: string } | null>(null);
+  const [pathDraft, setPathDraft] = useState<{
+    d: string;
+    pathIndex: number;
+    sourceSvgText?: string;
+  } | null>(null);
   const [selectedAnchor, setSelectedAnchor] = useState<{ pathIndex: number; commandIndex: number } | null>(null);
-  const [optimization, setOptimization] = useState({ pathIndex: -1, strength: 0, baselineD: "" });
+  const [optimization, setOptimization] = useState({
+    baselineD: "",
+    pathIndex: -1,
+    resultD: "",
+    strength: 0,
+  });
   const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
   const dragRef = useRef<{ pointerId: number; commandIndex: number; valueIndex: number; axis: "x" | "y" | "both"; startX: number; startY: number; values: number[]; commands: EditablePathCommand[]; curveAnchor?: PathPoint; curveHandleMaxLength?: number; pairedCurveHandleMaxLength?: number; pairedCommandIndex?: number; pairedValueIndex?: number; pairedValues?: number[]; nextD: string } | null>(null);
   const latestSvgTextRef = useRef(svgText);
+  const artworkRef = useRef<SVGGElement>(null);
+  const draftPathMutationRef = useRef<{
+    element: SVGPathElement;
+    originalD: string | null;
+  } | null>(null);
   const pathUpdateFrameRef = useRef(0);
   const pendingPathDataRef = useRef<string | null>(null);
+  const optimizationFrameRef = useRef(0);
+  const optimizationInteractionRef = useRef<OptimizationInteraction | null>(
+    null,
+  );
+  const pendingOptimizationRef = useRef<{
+    baselineD: string;
+    pathIndex: number;
+    strength: number;
+  } | null>(null);
   const [viewX, viewY, viewWidth, viewHeight] = useMemo(() => getSvgViewBox(svgText), [svgText]);
+  const svgInnerMarkup = useMemo(
+    () => svgText.replace(/^.*?<svg[^>]*>|<\/svg>\s*$/gs, ""),
+    [svgText],
+  );
   const activeD = activeSummary?.tagName === "path" ? activeSummary.d : "";
   const draftD =
-    pathDraft && pathDraft.pathIndex === activeSummary?.pathIndex
+    selectedPathIndexes.length === 1 &&
+    pathDraft &&
+    (!pathDraft.sourceSvgText || pathDraft.sourceSvgText === svgText) &&
+    pathDraft.pathIndex === activeSummary?.pathIndex
       ? pathDraft.d
       : null;
   const displayedD = draftD ?? activeD;
@@ -140,20 +193,122 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
     return [...incoming, ...outgoing];
   }, [commands, geometry, selectedGeometry]);
 
-  const strength = optimization.pathIndex === activeSummary?.pathIndex ? optimization.strength : 0;
-  const baselineD = optimization.pathIndex === activeSummary?.pathIndex ? optimization.baselineD : activeD;
+  const optimizationMatchesActivePath =
+    optimization.pathIndex === activeSummary?.pathIndex &&
+    optimization.resultD === activeD;
+  const strength = optimizationMatchesActivePath ? optimization.strength : 0;
+  const baselineD = optimizationMatchesActivePath
+    ? optimization.baselineD
+    : activeD;
+
+  useLayoutEffect(() => {
+    const didChange = latestSvgTextRef.current !== svgText;
+    latestSvgTextRef.current = svgText;
+    if (!didChange || !optimizationInteractionRef.current) {
+      return;
+    }
+
+    optimizationInteractionRef.current = null;
+    window.cancelAnimationFrame(optimizationFrameRef.current);
+    optimizationFrameRef.current = 0;
+    pendingOptimizationRef.current = null;
+    onSvgTextPreviewChange(null);
+  }, [onSvgTextPreviewChange, svgText]);
 
   useEffect(() => {
-    latestSvgTextRef.current = svgText;
-  }, [svgText]);
+    const interaction = optimizationInteractionRef.current;
+    if (
+      !interaction ||
+      (selectedPathIndexes.length === 1 &&
+        activeSummary?.pathIndex === interaction.pathIndex)
+    ) {
+      return;
+    }
 
-  useEffect(() => () => window.cancelAnimationFrame(pathUpdateFrameRef.current), []);
+    interaction.previewActive = false;
+    window.cancelAnimationFrame(optimizationFrameRef.current);
+    optimizationFrameRef.current = 0;
+    pendingOptimizationRef.current = null;
+    setPathDraft(null);
+    onSvgTextPreviewChange(null);
+  }, [
+    activeSummary?.pathIndex,
+    onSvgTextPreviewChange,
+    selectedPathIndexes,
+  ]);
 
-  function publishPathData(nextD: string) {
-    if (!activeSummary) return;
+  useLayoutEffect(() => {
+    const artwork = artworkRef.current;
+    if (!artwork) return;
+    draftPathMutationRef.current = null;
+    artwork.innerHTML = svgInnerMarkup;
+  }, [svgInnerMarkup]);
+
+  useLayoutEffect(() => {
+    const shapes = artworkRef.current?.querySelectorAll<SVGElement>(
+      "path, rect, circle, ellipse, polygon, polyline, line",
+    );
+    const candidate =
+      draftD !== null && activeSummary
+        ? shapes?.[activeSummary.pathIndex]
+        : undefined;
+    const target =
+      candidate?.tagName.toLowerCase() === "path"
+        ? (candidate as SVGPathElement)
+        : null;
+    const previous = draftPathMutationRef.current;
+
+    if (previous && previous.element !== target) {
+      if (previous.originalD === null) {
+        previous.element.removeAttribute("d");
+      } else {
+        previous.element.setAttribute("d", previous.originalD);
+      }
+      draftPathMutationRef.current = null;
+    }
+
+    if (!target || draftD === null) {
+      return;
+    }
+
+    if (!draftPathMutationRef.current) {
+      draftPathMutationRef.current = {
+        element: target,
+        originalD: target.getAttribute("d"),
+      };
+    }
+    target.setAttribute("d", draftD);
+  }, [activeSummary, draftD, svgInnerMarkup]);
+
+  useEffect(
+    () => () => {
+      window.cancelAnimationFrame(pathUpdateFrameRef.current);
+      window.cancelAnimationFrame(optimizationFrameRef.current);
+      onSvgTextPreviewChange(null);
+    },
+    [onSvgTextPreviewChange],
+  );
+
+  useEffect(
+    () => () => {
+      const mutation = draftPathMutationRef.current;
+      if (!mutation) {
+        return;
+      }
+
+      if (mutation.originalD === null) {
+        mutation.element.removeAttribute("d");
+      } else {
+        mutation.element.setAttribute("d", mutation.originalD);
+      }
+    },
+    [],
+  );
+
+  function publishPathData(pathIndex: number, nextD: string) {
     const nextSvgText = replacePathData(
       latestSvgTextRef.current,
-      activeSummary.pathIndex,
+      pathIndex,
       nextD,
     );
     if (nextSvgText === latestSvgTextRef.current) return;
@@ -174,18 +329,126 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
     });
   }
 
+  function scheduleOptimization(
+    pathIndex: number,
+    optimizationBaselineD: string,
+    nextStrength: number,
+  ) {
+    pendingOptimizationRef.current = {
+      baselineD: optimizationBaselineD,
+      pathIndex,
+      strength: nextStrength,
+    };
+    if (optimizationFrameRef.current) return;
+    optimizationFrameRef.current = window.requestAnimationFrame(() => {
+      optimizationFrameRef.current = 0;
+      const pendingOptimization = pendingOptimizationRef.current;
+      pendingOptimizationRef.current = null;
+      if (!pendingOptimization) return;
+      const interaction = optimizationInteractionRef.current;
+      if (
+        !interaction?.previewActive ||
+        interaction.pathIndex !== pendingOptimization.pathIndex
+      ) {
+        return;
+      }
+      const nextD = simplifyPathData(
+        pendingOptimization.baselineD,
+        pendingOptimization.strength,
+      );
+      setPathDraft({
+        pathIndex: pendingOptimization.pathIndex,
+        sourceSvgText: latestSvgTextRef.current,
+        d: nextD,
+      });
+      onSvgTextPreviewChange(
+        replacePathData(
+          latestSvgTextRef.current,
+          pendingOptimization.pathIndex,
+          nextD,
+        ),
+      );
+    });
+  }
+
   function commitCommands(nextCommands: EditablePathCommand[]) {
     if (!activeSummary) return;
     const nextD = serializePathData(nextCommands);
-    setOptimization({ pathIndex: activeSummary.pathIndex, strength: 0, baselineD: nextD });
+    setOptimization({
+      baselineD: nextD,
+      pathIndex: activeSummary.pathIndex,
+      resultD: nextD,
+      strength: 0,
+    });
     setPathDraft(null);
-    publishPathData(nextD);
+    publishPathData(activeSummary.pathIndex, nextD);
+  }
+
+  function beginOptimization() {
+    window.cancelAnimationFrame(optimizationFrameRef.current);
+    optimizationFrameRef.current = 0;
+    pendingOptimizationRef.current = null;
+    onSvgTextPreviewChange(null);
+
+    if (!activeSummary || !baselineD) {
+      optimizationInteractionRef.current = null;
+      return;
+    }
+
+    optimizationInteractionRef.current = {
+      baselineD,
+      pathIndex: activeSummary.pathIndex,
+      previewActive: true,
+      startingD: activeD,
+    };
+    setOptimization({
+      baselineD,
+      pathIndex: activeSummary.pathIndex,
+      resultD: activeD,
+      strength,
+    });
   }
 
   function updateOptimization(nextStrength: number) {
-    if (!activeSummary || !baselineD) return;
-    setOptimization({ pathIndex: activeSummary.pathIndex, strength: nextStrength, baselineD });
-    onSvgTextChange(replacePathData(svgText, activeSummary.pathIndex, simplifyPathData(baselineD, nextStrength)));
+    const interaction = optimizationInteractionRef.current;
+    if (!interaction) return;
+    setOptimization({
+      pathIndex: interaction.pathIndex,
+      strength: nextStrength,
+      baselineD: interaction.baselineD,
+      resultD: interaction.startingD,
+    });
+    scheduleOptimization(
+      interaction.pathIndex,
+      interaction.baselineD,
+      nextStrength,
+    );
+  }
+
+  function commitOptimization(nextStrength: number) {
+    const interaction = optimizationInteractionRef.current;
+    if (!interaction) {
+      setPathDraft(null);
+      onSvgTextPreviewChange(null);
+      return;
+    }
+    optimizationInteractionRef.current = null;
+    window.cancelAnimationFrame(optimizationFrameRef.current);
+    optimizationFrameRef.current = 0;
+    pendingOptimizationRef.current = null;
+    const nextD = simplifyPathData(
+      interaction.baselineD,
+      nextStrength,
+    );
+    setOptimization({
+      baselineD: interaction.baselineD,
+      pathIndex: interaction.pathIndex,
+      resultD: nextD,
+      strength: nextStrength,
+    });
+    setPathDraft(null);
+    onSvgTextPreviewChange(null);
+    publishPathData(interaction.pathIndex, nextD);
   }
 
   function screenDeltaToSvg(dx: number, dy: number, element: SVGSVGElement) {
@@ -416,7 +679,7 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
           onPointerUp={endPointer}
           viewBox={`0 0 ${viewWidth} ${viewHeight}`}
         >
-          <g transform={transform} dangerouslySetInnerHTML={{ __html: (draftD && activeSummary ? replacePathData(svgText, activeSummary.pathIndex, draftD) : svgText).replace(/^.*?<svg[^>]*>|<\/svg>\s*$/gs, "") }} />
+          <g ref={artworkRef} transform={transform} />
           {onlyPathSelected ? (
             <g className="svg-path-overlay" transform={transform}>
               <path className="svg-selected-path" d={displayedD} />
@@ -449,6 +712,8 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
             max={100}
             min={0}
             onChange={updateOptimization}
+            onChangeEnd={commitOptimization}
+            onChangeStart={beginOptimization}
             step={1}
             unit="%"
             value={strength}

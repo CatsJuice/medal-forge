@@ -45,7 +45,17 @@ import {
 import { enqueueModelExport } from "@/lib/export-queue";
 import { waitForIdle } from "@/lib/idle";
 import { useI18n } from "@/lib/i18n";
-import type { SavedWorkSummary, WorkDocument } from "@/lib/types";
+import {
+  getSnapshotSourceSignature,
+  needsSnapshot,
+  SNAPSHOT_HEIGHT,
+  SNAPSHOT_WIDTH,
+} from "@/lib/snapshot-metadata";
+import type {
+  SavedWorkSummary,
+  WorkDocument,
+  WorkSnapshot,
+} from "@/lib/types";
 import {
   createWorkDocument,
   createWorkId,
@@ -64,6 +74,7 @@ import {
   listSavedWorks,
   listWorkDocuments,
   saveWorkDocument,
+  saveWorkSnapshotIfCurrent,
 } from "@/lib/work-storage";
 
 const HomeLivePreviewLayer = lazy(() =>
@@ -82,6 +93,8 @@ const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 2.2;
 const LIVE_PREVIEW_QUEUE_DELAY_MS = 100;
 const SHOWCASE_IMPORT_CARD_ID = "showcase-import";
+const BUNDLED_SAMPLE_SNAPSHOT_SIGNATURE_SHA256 =
+  "cbe688a6dd572b55942eb24f5de1614a1f6a82e73a5d80167be253660dd03dc9";
 
 interface ViewTransform {
   x: number;
@@ -101,11 +114,66 @@ function createTimestamp() {
   return new Date().toISOString();
 }
 
-function createSampleDocument(index = 0): WorkDocument {
+function readBlobAsDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("Unable to read bundled snapshot"));
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+        return;
+      }
+
+      reject(new Error("Unable to read bundled snapshot"));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function loadBundledSampleSnapshot(
+  document: WorkDocument,
+): Promise<WorkSnapshot | null> {
+  try {
+    const sourceSignature = getSnapshotSourceSignature(document);
+    const signatureDigest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(sourceSignature),
+    );
+    const signatureHash = Array.from(new Uint8Array(signatureDigest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+
+    // Fall back to runtime rendering if the default SVG, settings, or render
+    // version changes without regenerating the bundled preview.
+    if (signatureHash !== BUNDLED_SAMPLE_SNAPSHOT_SIGNATURE_SHA256) {
+      return null;
+    }
+
+    const response = await fetch("/default-work-snapshot.png");
+    if (!response.ok) return null;
+    const dataUrl = await readBlobAsDataUrl(await response.blob());
+
+    return {
+      id: "snapshot_front_png",
+      kind: "model-front-png",
+      mediaType: "image/png",
+      width: SNAPSHOT_WIDTH,
+      height: SNAPSHOT_HEIGHT,
+      dataUrl,
+      sourceSignature,
+      createdAt: document.document.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function createSampleDocument(index = 0): Promise<WorkDocument> {
   const now = createTimestamp();
   const suffix = index > 0 ? `-${index + 1}` : "";
 
-  return createWorkDocument({
+  const document = createWorkDocument({
     id: createWorkId(),
     title: `2026-03${suffix}`,
     createdAt: now,
@@ -116,6 +184,16 @@ function createSampleDocument(index = 0): WorkDocument {
     selectedPathIndexes: [],
     snapshot: null,
   });
+  const snapshot = await loadBundledSampleSnapshot(document);
+
+  return snapshot
+    ? {
+        ...document,
+        preview: {
+          snapshot,
+        },
+      }
+    : document;
 }
 
 function getSpiralCell(index: number) {
@@ -171,17 +249,30 @@ function getUniqueArchiveFileName(title: string, usedNames: Set<string>) {
 }
 
 function positionWorkSummaries(works: SavedWorkSummary[]): PositionedWork[] {
+  let x = 0;
+  let y = 0;
+  let dx = 0;
+  let dy = -1;
+
   return works
     .slice()
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-    .map((work, index) => {
-      const cell = getSpiralCell(index);
-
-      return {
+    .map((work) => {
+      const positioned = {
         ...work,
-        x: cell.x * CARD_SPACING_X,
-        y: cell.y * CARD_SPACING_Y,
+        x: x * CARD_SPACING_X,
+        y: y * CARD_SPACING_Y,
       };
+
+      if (x === y || (x < 0 && x === -y) || (x > 0 && x === 1 - y)) {
+        const nextDx = -dy;
+        dy = dx;
+        dx = nextDx;
+      }
+
+      x += dx;
+      y += dy;
+      return positioned;
     });
 }
 
@@ -234,6 +325,7 @@ export function WorkspaceHome() {
   const viewCommitTimerRef = useRef<number | null>(null);
   const livePreviewZoomTimerRef = useRef<number | null>(null);
   const snapshotVersionsRef = useRef<Record<string, string>>({});
+  const snapshotTaskTokensRef = useRef<Map<string, symbol>>(new Map());
   const livePreviewVersionsRef = useRef<Record<string, string>>({});
   const dragRef = useRef<{
     pointerId: number;
@@ -241,6 +333,7 @@ export function WorkspaceHome() {
     y: number;
   } | null>(null);
   const livePreviewDragRef = useRef<{
+    latestRotation: HomePreviewRotation;
     pointerId: number;
     workId: string;
     x: number;
@@ -361,7 +454,7 @@ export function WorkspaceHome() {
     );
   }, []);
 
-  function clearLivePreviewState() {
+  const clearLivePreviewState = useCallback(() => {
     if (livePreviewZoomTimerRef.current !== null) {
       window.clearTimeout(livePreviewZoomTimerRef.current);
       livePreviewZoomTimerRef.current = null;
@@ -371,7 +464,29 @@ export function WorkspaceHome() {
     setLivePreviewDocuments({});
     setLoadingLivePreviews({});
     setReadyLivePreviews({});
-  }
+  }, []);
+
+  const handleLivePreviewUnavailable = useCallback(() => {
+    clearLivePreviewState();
+    setIsLivePreviewEnabled(false);
+  }, [clearLivePreviewState]);
+
+  const finishSnapshotTask = useCallback((workId: string, token: symbol) => {
+    if (snapshotTaskTokensRef.current.get(workId) !== token) {
+      return;
+    }
+
+    snapshotTaskTokensRef.current.delete(workId);
+    setLoadingSnapshots((current) => {
+      if (!current[workId]) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[workId];
+      return next;
+    });
+  }, []);
 
   function toggleLivePreviewMode() {
     setOpenMenuId(null);
@@ -430,6 +545,10 @@ export function WorkspaceHome() {
   }
 
   function openLivePreviewZoom(workId: string) {
+    if (!isLivePreviewEnabled || !readyLivePreviews[workId]) {
+      return;
+    }
+
     const livePreviewFrames = Array.from(
       viewportRef.current?.querySelectorAll<HTMLElement>(
         "[data-live-preview-id]",
@@ -496,7 +615,7 @@ export function WorkspaceHome() {
       let savedWorks = await listSavedWorks();
 
       if (savedWorks.length === 0) {
-        const sample = createSampleDocument();
+        const sample = await createSampleDocument();
         await saveWorkDocument(sample);
         savedWorks = await listSavedWorks();
       }
@@ -520,6 +639,7 @@ export function WorkspaceHome() {
 
   useEffect(() => {
     let active = true;
+    const effectTaskTokens = new Map<string, symbol>();
 
     async function loadSnapshotsSequentially() {
       const orderedWorks = works
@@ -546,50 +666,61 @@ export function WorkspaceHome() {
           continue;
         }
 
-        const { generateWorkSnapshot, needsSnapshot } = await import(
-          "@/lib/snapshot"
-        );
-        if (!active) {
-          return;
-        }
-
         if (!needsSnapshot(document)) {
           snapshotVersionsRef.current[work.id] = work.updatedAt;
           continue;
         }
 
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
+        if (!active) {
+          return;
+        }
+
+        const taskToken = Symbol(work.id);
+        snapshotTaskTokensRef.current.set(work.id, taskToken);
+        effectTaskTokens.set(work.id, taskToken);
         setLoadingSnapshots((current) => ({
           ...current,
           [work.id]: true,
         }));
 
-        let nextDocument = document;
-        const snapshot = await generateWorkSnapshot(document);
-        nextDocument = {
-          ...document,
-          preview: {
-            snapshot,
-          },
-        };
-        await saveWorkDocument(nextDocument);
-        snapshotVersionsRef.current[work.id] = work.updatedAt;
+        try {
+          const snapshot = await generateWorkSnapshot(document);
+          if (!active) {
+            continue;
+          }
 
-        const asset = getPrimarySvgAsset(nextDocument);
-        setWorks((current) =>
-          current.map((item) =>
-            item.id === work.id
-              ? {
-                  ...item,
-                  sourceFileName: asset.fileName,
-                  snapshotDataUrl: nextDocument.preview.snapshot?.dataUrl ?? null,
-                }
-              : item,
-          ),
-        );
-        setLoadingSnapshots((current) => ({
-          ...current,
-          [work.id]: false,
-        }));
+          const nextDocument = await saveWorkSnapshotIfCurrent(
+            work.id,
+            document.document.updatedAt,
+            snapshot,
+          );
+          if (!active) {
+            continue;
+          }
+          if (!nextDocument) {
+            continue;
+          }
+          snapshotVersionsRef.current[work.id] =
+            nextDocument.document.updatedAt;
+
+          const asset = getPrimarySvgAsset(nextDocument);
+          setWorks((current) =>
+            current.map((item) =>
+              item.id === work.id
+                ? {
+                    ...item,
+                    sourceFileName: asset.fileName,
+                    snapshotDataUrl:
+                      nextDocument.preview.snapshot?.dataUrl ?? null,
+                  }
+                : item,
+            ),
+          );
+        } finally {
+          effectTaskTokens.delete(work.id);
+          finishSnapshotTask(work.id, taskToken);
+        }
       }
     }
 
@@ -599,8 +730,12 @@ export function WorkspaceHome() {
 
     return () => {
       active = false;
+      for (const [workId, taskToken] of effectTaskTokens) {
+        finishSnapshotTask(workId, taskToken);
+      }
+      effectTaskTokens.clear();
     };
-  }, [isBooting, works]);
+  }, [finishSnapshotTask, isBooting, works]);
 
   useEffect(() => {
     if (isBooting || !isLivePreviewEnabled) {
@@ -823,6 +958,7 @@ export function WorkspaceHome() {
     setOpenMenuId(null);
 
     livePreviewDragRef.current = {
+      latestRotation: getLivePreviewRotation(workId),
       pointerId: event.pointerId,
       workId,
       x: event.clientX,
@@ -848,10 +984,8 @@ export function WorkspaceHome() {
       y: drag.rotation.y + dx * 0.012,
     };
 
-    setLivePreviewRotations((current) => ({
-      ...current,
-      [drag.workId]: nextRotation,
-    }));
+    drag.latestRotation = nextRotation;
+    livePreviewLayerRef.current?.setRotation(drag.workId, nextRotation);
   }
 
   function handleLivePreviewPointerUp(event: ReactPointerEvent<HTMLElement>) {
@@ -863,6 +997,17 @@ export function WorkspaceHome() {
     event.preventDefault();
     event.stopPropagation();
     livePreviewDragRef.current = null;
+    setLivePreviewRotations((current) => {
+      const previous = current[drag.workId];
+      const next = drag.latestRotation;
+
+      return previous?.x === next.x && previous.y === next.y
+        ? current
+        : {
+            ...current,
+            [drag.workId]: next,
+          };
+    });
     event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
@@ -948,12 +1093,13 @@ export function WorkspaceHome() {
 
   async function exportAllWorkJson() {
     setOpenMenuId(null);
-    const [{ default: JSZip }, { generateWorkSnapshot, needsSnapshot }] =
-      await Promise.all([import("jszip"), import("@/lib/snapshot")]);
+    const { default: JSZip } = await import("jszip");
     const documents = await listWorkDocuments();
     const zip = new JSZip();
     const usedNames = new Set<string>();
     let refreshedSnapshotCount = 0;
+    let snapshotModulePromise: Promise<typeof import("@/lib/snapshot")> | null =
+      null;
 
     for (const document of documents
       .slice()
@@ -964,6 +1110,8 @@ export function WorkspaceHome() {
 
       if (needsSnapshot(document)) {
         try {
+          snapshotModulePromise ??= import("@/lib/snapshot");
+          const { generateWorkSnapshot } = await snapshotModulePromise;
           const snapshot = await generateWorkSnapshot(document);
           nextDocument = {
             ...document,
@@ -1094,10 +1242,10 @@ export function WorkspaceHome() {
       return;
     }
 
-    const { generateWorkSnapshot, needsSnapshot } = await import("@/lib/snapshot");
     let nextDocument = document;
     if (needsSnapshot(document)) {
       try {
+        const { generateWorkSnapshot } = await import("@/lib/snapshot");
         const snapshot = await generateWorkSnapshot(document);
         nextDocument = {
           ...document,
@@ -1206,6 +1354,7 @@ export function WorkspaceHome() {
           <HomeLivePreviewLayer
             documents={livePreviewDocuments}
             onReady={markLivePreviewReady}
+            onUnavailable={handleLivePreviewUnavailable}
             preview={livePreviewZoom}
             ref={livePreviewLayerRef}
             rotations={livePreviewRotations}
@@ -1309,28 +1458,30 @@ export function WorkspaceHome() {
               liveDocument &&
               !loadingLivePreviews[work.id] ? (
                 <>
-                  <button
-                    aria-label={`Preview ${work.title}`}
-                    className="work-preview-zoom-trigger"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    onPointerDown={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      openLivePreviewZoom(work.id);
-                    }}
-                    type="button"
-                  >
-                    <Eye size={16} />
-                  </button>
+                  {livePreviewReady ? (
+                    <button
+                      aria-label={`Preview ${work.title}`}
+                      className="work-preview-zoom-trigger"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openLivePreviewZoom(work.id);
+                      }}
+                      type="button"
+                    >
+                      <Eye size={16} />
+                    </button>
+                  ) : null}
                   <button
                     aria-label={`Edit ${work.title}`}
                     className="work-edit-trigger"
