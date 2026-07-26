@@ -4,8 +4,6 @@ import { Sparkles } from "lucide-react";
 import {
   PointerEvent,
   WheelEvent,
-  forwardRef,
-  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,24 +43,6 @@ interface HandleTarget {
   point: PathPoint;
   valueIndex: number;
 }
-
-const SvgArtwork = memo(
-  forwardRef<
-    SVGGElement,
-    {
-      markup: string;
-      transform: string;
-    }
-  >(function SvgArtwork({ markup, transform }, ref) {
-    return (
-      <g
-        dangerouslySetInnerHTML={{ __html: markup }}
-        ref={ref}
-        transform={transform}
-      />
-    );
-  }),
-);
 
 function getSvgViewBox(svgText: string) {
   const document = new DOMParser().parseFromString(svgText, "image/svg+xml");
@@ -189,6 +169,13 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
   useEffect(() => {
     latestSvgTextRef.current = svgText;
   }, [svgText]);
+
+  useLayoutEffect(() => {
+    const artwork = artworkRef.current;
+    if (!artwork) return;
+    draftPathMutationRef.current = null;
+    artwork.innerHTML = svgInnerMarkup;
+  }, [svgInnerMarkup]);
 
   useLayoutEffect(() => {
     const shapes = artworkRef.current?.querySelectorAll<SVGElement>(
@@ -553,11 +540,7 @@ export function SvgPathEditor({ activeSummary, backgroundColor, onSvgTextChange,
           onPointerUp={endPointer}
           viewBox={`0 0 ${viewWidth} ${viewHeight}`}
         >
-          <SvgArtwork
-            markup={svgInnerMarkup}
-            ref={artworkRef}
-            transform={transform}
-          />
+          <g ref={artworkRef} transform={transform} />
           {onlyPathSelected ? (
             <g className="svg-path-overlay" transform={transform}>
               <path className="svg-selected-path" d={displayedD} />
