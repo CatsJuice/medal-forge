@@ -204,6 +204,7 @@ export const HomeLivePreviewLayer = forwardRef<
     return undefined;
   });
   const renderFrameRef = useRef<number | null>(null);
+  const contextLossTimerRef = useRef<number | null>(null);
   const readyWorkIdsRef = useRef<Set<string>>(new Set());
   const worksRef = useRef(works);
   const previewRef = useRef(preview);
@@ -453,17 +454,33 @@ export const HomeLivePreviewLayer = forwardRef<
   }, [requestRender, viewportRef]);
 
   useEffect(() => {
+    const pendingContextLossTimer = contextLossTimerRef.current;
     const canvas = canvasRef.current;
     if (!canvas) {
       return undefined;
     }
 
-    const renderer = new THREE.WebGLRenderer({
-      alpha: true,
-      antialias: true,
-      canvas,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        canvas,
+        powerPreference: "high-performance",
+      });
+    } catch (error) {
+      console.warn("Unable to initialize home live previews.", error);
+      return undefined;
+    }
+
+    if (pendingContextLossTimer !== null) {
+      window.clearTimeout(pendingContextLossTimer);
+      if (contextLossTimerRef.current === pendingContextLossTimer) {
+        contextLossTimerRef.current = null;
+      }
+    }
+
     renderer.autoClear = false;
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -533,7 +550,14 @@ export const HomeLivePreviewLayer = forwardRef<
       roomEnvironment.dispose();
       pmremGenerator.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
+      const contextLossTimer = window.setTimeout(() => {
+        renderer.forceContextLoss();
+
+        if (contextLossTimerRef.current === contextLossTimer) {
+          contextLossTimerRef.current = null;
+        }
+      }, 0);
+      contextLossTimerRef.current = contextLossTimer;
       stateRef.current = null;
     };
   }, [requestRender, viewportRef]);
