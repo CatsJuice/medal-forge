@@ -1250,7 +1250,7 @@ button {
 
 .app-shell:not(.loading-shell) .topbar {
   position: relative;
-  z-index: 50;
+  z-index: 200;
   border-bottom-color: #dedede;
   background: rgb(255 255 255 / 96%);
   padding: 0 10px 0 8px;
@@ -1762,6 +1762,31 @@ button {
   background: #fafafa;
   color: #888;
   font-size: 11px;
+}
+
+.app-shell[data-theme="light"] .presentation-dialog-header {
+  border-bottom-color: #dedede;
+  background: rgb(255 255 255 / 96%);
+  color: #1e1e1e;
+}
+
+.app-shell[data-theme="light"] .presentation-close {
+  border-color: #d5d5d5;
+  background: #fff;
+  color: #333;
+}
+
+.app-shell[data-theme="light"] .presentation-close:hover,
+.app-shell[data-theme="light"] .presentation-close:focus-visible {
+  border-color: #bdbdbd;
+  background: #f2f2f2;
+  color: #111;
+}
+
+.app-shell[data-theme="light"] .presentation-close:active {
+  border-color: #aaa;
+  background: #e8e8e8;
+  color: #000;
 }
 
 .app-shell[data-theme="dark"] {
