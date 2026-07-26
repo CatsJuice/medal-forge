@@ -1,7 +1,7 @@
 "use client";
 
 import { useThree } from "@react-three/fiber";
-import { useLayoutEffect } from "react";
+import { useEffect } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -9,7 +9,7 @@ export function LocalRoomEnvironment() {
   const getThreeState = useThree((state) => state.get);
   const invalidate = useThree((state) => state.invalidate);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const { gl, scene } = getThreeState();
     const previousEnvironment = scene.environment;
     const generator = new THREE.PMREMGenerator(gl);
