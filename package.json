@@ -1,7 +1,8 @@
 {
   "name": "medal-forge",
   "version": "1.0.0",
-  "description": "SVG extrusion workbench for medals and metal plates.",
+  "description": "SVG extrusion workbench for medals and metal plates. No longer maintained; rebuilt as Medalsmith: https://medalsmith.app",
+  "homepage": "https://medalsmith.app",
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",

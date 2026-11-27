@@ -1,5 +1,6 @@
 "use client";
 
+import { MedalsmithNotice } from "@/components/medalsmith-notice";
 import {
   Box,
   Download,
@@ -1349,6 +1350,7 @@ export function WorkspaceHome() {
       ref={viewportRef}
     >
       <div className="home-backdrop" aria-hidden="true" />
+      <MedalsmithNotice />
       {isLivePreviewEnabled ? (
         <Suspense fallback={null}>
           <HomeLivePreviewLayer

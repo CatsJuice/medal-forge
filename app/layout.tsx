@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { MedalsmithLaunchDialog } from "@/components/medalsmith-notice";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
-const appDescription = "Generate medal and metal plate models from SVG files.";
+const appDescription =
+  "Generate medal and metal plate models from SVG files. No longer maintained: Medal Forge is now Medalsmith (medalsmith.app).";
 
 function normalizeSiteUrl(value: string): string {
   if (value.startsWith("http://") || value.startsWith("https://")) {
@@ -86,6 +88,7 @@ export default function RootLayout({
       <body>
         <I18nProvider>
           {children}
+          <MedalsmithLaunchDialog />
           <ServiceWorkerRegistrar />
         </I18nProvider>
       </body>

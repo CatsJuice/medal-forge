@@ -1,5 +1,12 @@
 # Medal Forge
 
+> [!IMPORTANT]
+> **This project is no longer maintained.** Medal Forge has been rebuilt from the ground up as **[Medalsmith](https://medalsmith.app/?utm_source=github)**, a new app with more features and much higher-quality results.
+>
+> 👉 **Try it at [medalsmith.app](https://medalsmith.app/?utm_source=github)**
+>
+> This repository stays available as an open-source reference, but it will not receive new features or bug fixes.
+
 ![Medal Forge preview](public/showcase/medal-forge-demo.gif)
 
 A focused Next.js prototype for turning uploaded SVG files into simple 3D medal, badge, and metal plate models.

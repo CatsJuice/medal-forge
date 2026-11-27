@@ -40,6 +40,7 @@ import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { MedalsmithTopbarLink } from "@/components/medalsmith-notice";
 import { SvgPathEditor } from "@/components/svg-path-editor";
 import {
   Button,
@@ -1505,6 +1506,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
           )}
         </div>
         <div className="topbar-actions">
+          <MedalsmithTopbarLink />
           <LanguageSwitcher />
           <Button
             aria-label={`Switch to ${editorTheme === "light" ? "dark" : "light"} mode`}

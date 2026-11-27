@@ -27,6 +27,8 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 type Messages = Record<string, string>;
 
 const zhCN: Messages = {
+  "Rebuilt from the ground up as a new app": "从零重构的全新应用", "More features for designing medals": "更多奖章设计功能", "Higher-quality models and renders": "更高质量的模型与渲染", "Actively developed and maintained": "持续开发与维护", "Go to Medalsmith": "前往 Medalsmith", "Continue with the legacy version": "继续使用旧版",
+  "Medal Forge is now Medalsmith": "Medal Forge 现已升级为 Medalsmith", "No longer maintained": "已停止维护", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge 已重构为 Medalsmith", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "这个开源 Web 版本已不再维护。Medalsmith 是全新重构的应用，功能更多，效果更好。", "Try Medalsmith": "试用 Medalsmith", "Minimize notice": "收起提示", "Show Medalsmith notice": "展开 Medalsmith 提示", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge 已停止维护，试试全新的 Medalsmith。",
   Language: "语言", New: "新建", "Import Showcase": "导入展示作品", Importing: "正在导入…", "Import showcase works": "导入展示作品",
   "Download JSON": "下载 JSON", Rename: "重命名", Delete: "删除",
   "Import works": "导入作品", "Export all works": "导出全部作品", "Close preview": "关闭预览",
@@ -64,6 +66,8 @@ const zhCN: Messages = {
 };
 
 const ja: Messages = {
+  "Rebuilt from the ground up as a new app": "新しいアプリとしてゼロから再構築", "More features for designing medals": "メダルデザインのための機能がさらに充実", "Higher-quality models and renders": "より高品質なモデルとレンダリング", "Actively developed and maintained": "継続的に開発・メンテナンス中", "Go to Medalsmith": "Medalsmith へ移動", "Continue with the legacy version": "旧バージョンを使い続ける",
+  "Medal Forge is now Medalsmith": "Medal Forge は Medalsmith になりました", "No longer maintained": "メンテナンス終了", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge は Medalsmith として生まれ変わりました", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "このオープンソースの Web 版はメンテナンスを終了しました。Medalsmith は機能がさらに充実し、より高品質な仕上がりを実現する新しいアプリです。", "Try Medalsmith": "Medalsmith を試す", "Minimize notice": "お知らせを最小化", "Show Medalsmith notice": "Medalsmith のお知らせを表示", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge はメンテナンスを終了しました。新しいアプリ Medalsmith をお試しください。",
   Language: "言語", New: "新規", Save: "保存", Saved: "保存済み", Saving: "保存中", Ready: "準備完了", Rename: "名前を変更", Delete: "削除",
   "Loading work": "作品を読み込み中", "Back to home": "ホームへ戻る", "Work name": "作品名",
   "Presentation mode": "プレゼンテーションモード", Source: "ソース", "Drop SVG here": "SVGをここにドロップ",
@@ -79,6 +83,8 @@ const ja: Messages = {
 };
 
 const ko: Messages = {
+  "Rebuilt from the ground up as a new app": "새로운 앱으로 처음부터 재구축", "More features for designing medals": "더 많은 메달 디자인 기능", "Higher-quality models and renders": "더 높은 품질의 모델과 렌더링", "Actively developed and maintained": "지속적인 개발 및 유지 관리", "Go to Medalsmith": "Medalsmith로 이동", "Continue with the legacy version": "이전 버전 계속 사용", "Close": "닫기",
+  "Medal Forge is now Medalsmith": "Medal Forge가 Medalsmith로 바뀌었습니다", "No longer maintained": "더 이상 유지 관리되지 않음", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge가 Medalsmith로 새롭게 재구축되었습니다", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "이 오픈소스 웹 버전은 더 이상 유지 관리되지 않습니다. Medalsmith는 더 많은 기능과 더 높은 품질을 제공하는 새로운 앱입니다.", "Try Medalsmith": "Medalsmith 사용해 보기", "Minimize notice": "알림 최소화", "Show Medalsmith notice": "Medalsmith 알림 표시", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge는 더 이상 유지 관리되지 않습니다. 새로운 앱 Medalsmith를 사용해 보세요.",
   Language: "언어", New: "새로 만들기", Save: "저장", Saved: "저장됨", Saving: "저장 중", Ready: "준비됨", Rename: "이름 변경", Delete: "삭제",
   "Loading work": "작업 불러오는 중", "Back to home": "홈으로", "Work name": "작업 이름", Source: "소스",
   "Drop SVG here": "여기에 SVG 놓기", "or click to upload": "또는 클릭하여 업로드", Objects: "개체",
@@ -91,6 +97,8 @@ const ko: Messages = {
 };
 
 const es: Messages = {
+  "Rebuilt from the ground up as a new app": "Reconstruida desde cero como una nueva app", "More features for designing medals": "Más funciones para diseñar medallas", "Higher-quality models and renders": "Modelos y renders de mayor calidad", "Actively developed and maintained": "En desarrollo y mantenimiento activo", "Go to Medalsmith": "Ir a Medalsmith", "Continue with the legacy version": "Seguir con la versión antigua", "Close": "Cerrar",
+  "Medal Forge is now Medalsmith": "Medal Forge ahora es Medalsmith", "No longer maintained": "Sin mantenimiento", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge se ha reconstruido como Medalsmith", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "Esta versión web de código abierto ya no recibe mantenimiento. Medalsmith es la nueva app, con más funciones y resultados de mayor calidad.", "Try Medalsmith": "Probar Medalsmith", "Minimize notice": "Minimizar aviso", "Show Medalsmith notice": "Mostrar aviso de Medalsmith", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge ya no recibe mantenimiento. Prueba Medalsmith, la nueva app.",
   Language: "Idioma", New: "Nuevo", Save: "Guardar", Saved: "Guardado", Saving: "Guardando", Ready: "Listo", Rename: "Renombrar", Delete: "Eliminar",
   "Loading work": "Cargando proyecto", "Back to home": "Volver al inicio", "Work name": "Nombre del proyecto",
   Source: "Origen", "Drop SVG here": "Suelta el SVG aquí", "or click to upload": "o haz clic para subir",
@@ -104,6 +112,8 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  "Rebuilt from the ground up as a new app": "Entièrement reconstruite comme une nouvelle application", "More features for designing medals": "Plus de fonctionnalités pour concevoir des médailles", "Higher-quality models and renders": "Des modèles et des rendus de meilleure qualité", "Actively developed and maintained": "Activement développée et maintenue", "Go to Medalsmith": "Aller sur Medalsmith", "Continue with the legacy version": "Continuer avec l’ancienne version", "Close": "Fermer",
+  "Medal Forge is now Medalsmith": "Medal Forge devient Medalsmith", "No longer maintained": "Plus maintenu", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge a été reconstruit sous le nom de Medalsmith", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "Cette version web open source n’est plus maintenue. Medalsmith est la nouvelle application, avec plus de fonctionnalités et des résultats de meilleure qualité.", "Try Medalsmith": "Essayer Medalsmith", "Minimize notice": "Réduire l’avis", "Show Medalsmith notice": "Afficher l’avis Medalsmith", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge n’est plus maintenu. Essayez Medalsmith, la nouvelle application.",
   Language: "Langue", New: "Nouveau", Save: "Enregistrer", Saved: "Enregistré", Saving: "Enregistrement", Ready: "Prêt", Rename: "Renommer", Delete: "Supprimer",
   "Loading work": "Chargement du projet", "Back to home": "Retour à l’accueil", "Work name": "Nom du projet",
   Source: "Source", "Drop SVG here": "Déposez le SVG ici", "or click to upload": "ou cliquez pour importer",
@@ -117,6 +127,8 @@ const fr: Messages = {
 };
 
 const de: Messages = {
+  "Rebuilt from the ground up as a new app": "Von Grund auf als neue App entwickelt", "More features for designing medals": "Mehr Funktionen zum Gestalten von Medaillen", "Higher-quality models and renders": "Hochwertigere Modelle und Renderings", "Actively developed and maintained": "Aktiv weiterentwickelt und gepflegt", "Go to Medalsmith": "Zu Medalsmith", "Continue with the legacy version": "Mit der alten Version fortfahren", "Close": "Schließen",
+  "Medal Forge is now Medalsmith": "Medal Forge heißt jetzt Medalsmith", "No longer maintained": "Nicht mehr gepflegt", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge wurde als Medalsmith neu entwickelt", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "Diese Open-Source-Webversion wird nicht mehr gepflegt. Medalsmith ist die neue App – mit mehr Funktionen und hochwertigeren Ergebnissen.", "Try Medalsmith": "Medalsmith ausprobieren", "Minimize notice": "Hinweis minimieren", "Show Medalsmith notice": "Medalsmith-Hinweis anzeigen", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge wird nicht mehr gepflegt. Probiere Medalsmith, die neue App.",
   Language: "Sprache", New: "Neu", Save: "Speichern", Saved: "Gespeichert", Saving: "Speichert", Ready: "Bereit", Rename: "Umbenennen", Delete: "Löschen",
   "Loading work": "Projekt wird geladen", "Back to home": "Zur Startseite", "Work name": "Projektname",
   Source: "Quelle", "Drop SVG here": "SVG hier ablegen", "or click to upload": "oder zum Hochladen klicken",
@@ -130,6 +142,8 @@ const de: Messages = {
 };
 
 const ptBR: Messages = {
+  "Rebuilt from the ground up as a new app": "Reconstruído do zero como um novo app", "More features for designing medals": "Mais recursos para criar medalhas", "Higher-quality models and renders": "Modelos e renderizações de maior qualidade", "Actively developed and maintained": "Em desenvolvimento e manutenção ativos", "Go to Medalsmith": "Ir para o Medalsmith", "Continue with the legacy version": "Continuar com a versão antiga", "Close": "Fechar",
+  "Medal Forge is now Medalsmith": "Medal Forge agora é Medalsmith", "No longer maintained": "Sem manutenção", "Medal Forge has been rebuilt as Medalsmith": "Medal Forge foi reconstruído como Medalsmith", "This open-source web version is no longer maintained. Medalsmith is the new app, with more features and higher-quality results.": "Esta versão web de código aberto não recebe mais manutenção. Medalsmith é o novo app, com mais recursos e resultados de maior qualidade.", "Try Medalsmith": "Experimentar o Medalsmith", "Minimize notice": "Minimizar aviso", "Show Medalsmith notice": "Mostrar aviso do Medalsmith", "Medal Forge is no longer maintained. Try Medalsmith, the new app.": "Medal Forge não recebe mais manutenção. Experimente o Medalsmith, o novo app.",
   Language: "Idioma", New: "Novo", Save: "Salvar", Saved: "Salvo", Saving: "Salvando", Ready: "Pronto", Rename: "Renomear", Delete: "Excluir",
   "Loading work": "Carregando projeto", "Back to home": "Voltar ao início", "Work name": "Nome do projeto",
   Source: "Origem", "Drop SVG here": "Solte o SVG aqui", "or click to upload": "ou clique para enviar",
