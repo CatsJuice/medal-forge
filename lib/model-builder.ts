@@ -70,16 +70,73 @@ function safeColor(input: string | undefined, fallback: string): string {
   }
 }
 
+function getTransmissionTint(color: string): THREE.Color {
+  const tint = new THREE.Color(color);
+  // A closed solid applies the transmission tint when light enters and again
+  // when it leaves. Compensate for those two traversals so the resulting color
+  // matches the color selected in the inspector instead of becoming darker.
+  tint.r = Math.sqrt(tint.r);
+  tint.g = Math.sqrt(tint.g);
+  tint.b = Math.sqrt(tint.b);
+  return tint;
+}
+
 function makeMaterial(
   materialId: string,
   colorOverride: string,
   name: string,
+  volumeThickness: number,
 ): THREE.MeshStandardMaterial {
   const preset = getMaterialPreset(materialId);
+  const color = safeColor(colorOverride, preset.color);
+
+  if (preset.transmission) {
+    const opticalThickness = Math.max(volumeThickness, 0.05);
+    const transmissionTint = getTransmissionTint(color);
+    // Tint transmission at the surface so the selected UI color stays stable.
+    // Volume attenuation can compound across overlapping extruded paths and
+    // turn a chosen yellow into red after several internal traversals.
+    const attenuationColor = "#ffffff";
+    const attenuationDistance = Infinity;
+    const material = new THREE.MeshPhysicalMaterial({
+      name,
+      attenuationColor: new THREE.Color(attenuationColor),
+      attenuationDistance,
+      clearcoat: preset.clearcoat ?? 0,
+      clearcoatRoughness: preset.clearcoatRoughness ?? 0,
+      color: transmissionTint,
+      dispersion: 0.008,
+      emissive: "#000000",
+      emissiveIntensity: 0,
+      envMapIntensity: 2,
+      ior: preset.ior ?? 1.5,
+      metalness: preset.metalness,
+      roughness: preset.roughness,
+      side: THREE.FrontSide,
+      specularIntensity: preset.specularIntensity ?? 1,
+      thickness: preset.thickness ?? opticalThickness,
+      transmission: preset.transmission,
+    });
+
+    material.userData.medalForgeGlass = {
+      attenuationColor,
+      attenuationDistance,
+      color: `#${transmissionTint.getHexString(THREE.SRGBColorSpace)}`,
+      displayColor: color,
+      clearcoat: preset.clearcoat ?? 0,
+      clearcoatRoughness: preset.clearcoatRoughness ?? 0,
+      ior: preset.ior ?? 1.5,
+      roughness: preset.roughness,
+      thickness: preset.thickness ?? opticalThickness,
+      transmission: preset.transmission,
+    };
+
+    return material;
+  }
 
   return new THREE.MeshStandardMaterial({
     name,
-    color: safeColor(colorOverride, preset.color),
+    color,
     emissive: "#000000",
     emissiveIntensity: 0,
     metalness: preset.metalness,
@@ -760,6 +817,7 @@ export function buildMedalGroup(
         shapeSettings.material,
         shapeSettings.color || record.fill,
         `${record.summary.name} path ${record.pathIndex}`,
+        shapeSettings.thickness,
       ),
     );
 

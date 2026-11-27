@@ -27,7 +27,10 @@
     "prores-wasm-encoder": "^0.2.3",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "three": "^0.184.0"
+    "three": "^0.184.0",
+    "three-gpu-pathtracer": "^0.0.24",
+    "three-mesh-bvh": "^0.9.5",
+    "xatlas-web": "^0.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",

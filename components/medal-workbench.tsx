@@ -8,6 +8,7 @@ import {
   FileJson,
   Home,
   Grid3X3,
+  ImageDown,
   Layers3,
   LoaderCircle,
   Moon,
@@ -18,6 +19,7 @@ import {
   Redo2,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Undo2,
   Upload,
@@ -41,7 +43,14 @@ import { flushSync } from "react-dom";
 import { ExportQueuePanel } from "@/components/export-queue-panel";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { MedalsmithTopbarLink } from "@/components/medalsmith-notice";
+import { LightingAnglePicker } from "@/components/lighting-angle-picker";
 import { SvgPathEditor } from "@/components/svg-path-editor";
+import { ViewPresetPicker } from "@/components/view-preset-picker";
+import type {
+  CameraViewPresetId,
+  CameraViewRequest,
+  ModelPreviewHandle,
+} from "@/components/model-preview";
 import {
   Button,
   InspectorSection,
@@ -65,6 +74,7 @@ import {
   type ModelExportFormat,
 } from "@/lib/model-export-options";
 import { enqueueModelExport } from "@/lib/export-queue";
+import { getMaterialPreset } from "@/lib/materials";
 import { getShapeLabel, getSvgColor, resolveShapeSettings } from "@/lib/shape-settings";
 import { summarizeSvgPaths } from "@/lib/svg-summary";
 import {
@@ -82,6 +92,7 @@ import type {
   DomeSettings,
   MedalSettings,
   ModelQualitySettings,
+  MaterialId,
   ShapeSettingsPatch,
   ShapeSvgAdjustments,
   ShapeWindingMode,
@@ -183,6 +194,11 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const [editorTheme, setEditorTheme] = useState<EditorTheme>("light");
   const [viewportMode, setViewportMode] = useState<ViewportMode>("model");
   const [isViewportTransitioning, setIsViewportTransitioning] = useState(false);
+  const [isPathTracingEnabled, setIsPathTracingEnabled] = useState(false);
+  const [activeCameraView, setActiveCameraView] =
+    useState<CameraViewPresetId | null>(null);
+  const [cameraViewRequest, setCameraViewRequest] =
+    useState<CameraViewRequest | null>(null);
   const [settings, setSettings] = useState<MedalSettings>(DEFAULT_SETTINGS);
   const [svgText, setSvgText] = useState(DEFAULT_SVG);
   const [svgTextPreview, setSvgTextPreview] = useState<string | null>(null);
@@ -216,6 +232,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
   const selectionAnchorRef = useRef<number | null>(null);
   const suppressLayerClickRef = useRef(false);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const modelPreviewRef = useRef<ModelPreviewHandle>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const titleEditCancelledRef = useRef(false);
   const layerNameInputRef = useRef<HTMLInputElement>(null);
@@ -305,6 +322,10 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     : null;
   const activeDomeSettings = settings.dome ?? DEFAULT_SETTINGS.dome;
   const activeQualitySettings = settings.quality ?? DEFAULT_SETTINGS.quality;
+  const activeCanvasSettings = {
+    ...DEFAULT_SETTINGS.canvas,
+    ...settings.canvas,
+  };
   const currentSignature = useMemo(
     () =>
       createWorkPayloadSignature({
@@ -687,6 +708,30 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     }));
   }
 
+  function updateLightDirection(azimuth: number, elevation: number) {
+    recordEditorHistory("canvas:lighting");
+    setSettings((current) => ({
+      ...current,
+      canvas: {
+        ...current.canvas,
+        lightAzimuth: azimuth,
+        lightElevation: elevation,
+      },
+    }));
+  }
+
+  const handlePathTracingError = useCallback((_message: string) => {
+    setStatus("Path tracing unavailable");
+  }, []);
+
+  function togglePathTracing() {
+    setIsPathTracingEnabled((current) => {
+      const next = !current;
+      setStatus(next ? "Path tracing enabled" : "Path tracing disabled");
+      return next;
+    });
+  }
+
   function updateSvgText(nextSvgText: string) {
     if (nextSvgText === svgText) {
       setSvgTextPreview(null);
@@ -775,6 +820,14 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
 
   function updateSelectedShapes(patch: ShapeSettingsPatch) {
     updateShapes(selectedPathIndexes, patch);
+  }
+
+  function updateSelectedMaterial(material: MaterialId) {
+    const preset = getMaterialPreset(material);
+    updateSelectedShapes({
+      material,
+      ...(preset.transmission ? { color: preset.color } : {}),
+    });
   }
 
   function getLayerLabel(
@@ -1422,6 +1475,24 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
     setStatus("Work JSON exported");
   }
 
+  async function saveTransparentPng() {
+    if (isImportingSvgRef.current || !modelPreviewRef.current) {
+      setStatus("Finish loading SVG before exporting");
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const blob = await modelPreviewRef.current.captureTransparentPng();
+      downloadBlob(blob, `${getFileStem(fileName)}.png`);
+      setStatus("Transparent PNG saved");
+    } catch {
+      setStatus("PNG export failed");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
   const selectedCount = selectedPathIndexes.length;
   const hasPendingTitleDraft =
     isEditingTitle && normalizeTitleDraft() !== workMeta.title;
@@ -1745,8 +1816,12 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
             <div className="model-preview-slot">
               <Suspense fallback={<div className="canvas-wrap" />}>
                 <ModelPreview
+                  cameraViewRequest={cameraViewRequest}
                   highlightedPathIndex={hoveredPathIndex}
                   isLayoutTransitioning={isViewportTransitioning}
+                  onPathTracingError={handlePathTracingError}
+                  pathTracingEnabled={isPathTracingEnabled}
+                  ref={modelPreviewRef}
                   settings={settings}
                   svgText={svgTextPreview ?? svgText}
                 />
@@ -1766,6 +1841,36 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
               <span>SVG</span>
             </button>
             <span className="canvas-toolbar-divider" />
+            <ViewPresetPicker
+              activePreset={activeCameraView}
+              onSelect={(id) => {
+                setActiveCameraView(id);
+                setCameraViewRequest((current) => ({
+                  id,
+                  version: (current?.version ?? 0) + 1,
+                }));
+              }}
+            />
+            <LightingAnglePicker
+              azimuth={activeCanvasSettings.lightAzimuth}
+              elevation={activeCanvasSettings.lightElevation}
+              onChange={updateLightDirection}
+            />
+            <button
+              aria-label={t("Toggle path tracing")}
+              aria-pressed={isPathTracingEnabled}
+              className={
+                isPathTracingEnabled
+                  ? "canvas-tool-button path-tracing-toggle active"
+                  : "canvas-tool-button path-tracing-toggle"
+              }
+              data-tooltip={t("Path tracing")}
+              onClick={togglePathTracing}
+              type="button"
+            >
+              <Sparkles size={15} />
+              <span>PT</span>
+            </button>
             <button
               aria-label={t("Toggle grid")}
               aria-pressed={settings.canvas.showGrid}
@@ -1966,7 +2071,7 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 <InspectorStack>
                   <MaterialSelect
                     label={t("Material")}
-                    onChange={(value) => updateSelectedShapes({ material: value })}
+                    onChange={updateSelectedMaterial}
                     value={activeShapeSettings.material}
                   />
                   <label className="control-row">
@@ -2116,6 +2221,15 @@ export function MedalWorkbench({ initialWorkId }: MedalWorkbenchProps) {
                 >
                   <FileJson size={16} />
                   {t("Export JSON")}
+                </Button>
+                <Button
+                  disabled={isBusy}
+                  fullWidth
+                  onClick={saveTransparentPng}
+                  type="button"
+                >
+                  <ImageDown size={16} />
+                  {t("Save PNG")}
                 </Button>
               </div>
             </InspectorSection>

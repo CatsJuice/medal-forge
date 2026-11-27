@@ -3,6 +3,7 @@ export type MaterialId =
   | "agedSilver"
   | "blackenedSteel"
   | "copper"
+  | "amberGlass"
   | "whiteCeramic"
   | "mattePolymer";
 
@@ -10,6 +11,8 @@ export type ShapeWindingMode = "svg" | "solidCw" | "solidCcw";
 
 export interface CanvasSettings {
   backgroundColor: string;
+  lightAzimuth: number;
+  lightElevation: number;
   showGrid: boolean;
   showShadows: boolean;
 }
@@ -131,11 +134,19 @@ export interface SavedWorkSummary {
 }
 
 export interface MaterialPreset {
+  attenuationColor?: string;
+  attenuationDistance?: number;
+  clearcoat?: number;
+  clearcoatRoughness?: number;
   id: MaterialId;
+  ior?: number;
   name: string;
   color: string;
   metalness: number;
   roughness: number;
+  specularIntensity?: number;
+  thickness?: number;
+  transmission?: number;
   previewSrc: string;
 }
 

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { GlassMaterialPortals } from "@/components/model-preview";
 import { LocalRoomEnvironment } from "@/components/local-room-environment";
 import {
   Button,
@@ -213,6 +214,7 @@ function PresentationAnimatedModel({
   return (
     <group ref={wrapperRef} scale={[config.scale, config.scale, config.scale]}>
       <primitive object={group} />
+      <GlassMaterialPortals group={group} />
     </group>
   );
 }

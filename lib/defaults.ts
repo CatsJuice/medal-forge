@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS: MedalSettings = {
   modelSize: 4.8,
   canvas: {
     backgroundColor: "#151a20",
+    lightAzimuth: 310,
+    lightElevation: 48,
     showGrid: false,
     showShadows: false,
   },

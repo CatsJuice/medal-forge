@@ -376,6 +376,199 @@ button {
 
 .canvas-toolbar-divider { width: 1px; height: 18px; background: rgb(255 255 255 / 14%); margin: 0 2px; }
 
+:root {
+  --dropdown-open-dur: 250ms;
+  --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: 0.97;
+  --dropdown-closing-scale: 0.99;
+  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.t-dropdown {
+  transform-origin: top left;
+  transform: scale(var(--dropdown-pre-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    opacity   var(--dropdown-open-dur) var(--dropdown-ease);
+  will-change: transform, opacity;
+}
+.t-dropdown[data-origin="top-right"]     { transform-origin: top right; }
+.t-dropdown[data-origin="top-center"]    { transform-origin: top center; }
+.t-dropdown[data-origin="bottom-left"]   { transform-origin: bottom left; }
+.t-dropdown[data-origin="bottom-center"] { transform-origin: bottom center; }
+.t-dropdown[data-origin="bottom-right"]  { transform-origin: bottom right; }
+
+.t-dropdown.is-open {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.t-dropdown.is-closing {
+  transform: scale(var(--dropdown-closing-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-close-dur) var(--dropdown-ease),
+    opacity   var(--dropdown-close-dur) var(--dropdown-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-dropdown { transition: none !important; }
+}
+
+.view-preset-picker { position: relative; display: grid; place-items: center; }
+
+.view-preset-menu {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 10px;
+  background: rgb(35 35 35 / 96%);
+  padding: 6px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
+  transform: translateX(-50%) scale(var(--dropdown-pre-scale));
+  backdrop-filter: blur(16px) saturate(140%);
+}
+
+.view-preset-menu.is-open { transform: translateX(-50%) scale(1); }
+.view-preset-menu.is-closing { transform: translateX(-50%) scale(var(--dropdown-closing-scale)); }
+
+.view-preset-option {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #aeb5bf;
+  cursor: pointer;
+  perspective: 70px;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.view-preset-option:hover { background: rgb(255 255 255 / 9%); color: #fff; }
+.view-preset-option.active { background: rgb(64 132 255 / 17%); color: #76aaff; }
+
+.view-preset-glyph {
+  display: block;
+  width: 21px;
+  height: 21px;
+  border: 1.6px solid currentColor;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 3%);
+  box-shadow: inset 3px -3px 0 rgb(255 255 255 / 3%);
+  transform: rotateX(var(--view-rotate-x)) rotateY(var(--view-rotate-y));
+  transform-style: preserve-3d;
+  transition: transform 180ms var(--dropdown-ease);
+}
+
+.view-preset-option:hover .view-preset-glyph { transform: rotateX(var(--view-rotate-x)) rotateY(var(--view-rotate-y)) scale(1.08); }
+
+.lighting-angle-picker { position: relative; display: grid; place-items: center; }
+
+.lighting-angle-menu {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 154px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 12px;
+  background: rgb(35 35 35 / 96%);
+  color: #eef2f7;
+  padding: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
+  transform: translateX(-50%) scale(var(--dropdown-pre-scale));
+  backdrop-filter: blur(16px) saturate(140%);
+}
+
+.lighting-angle-menu.is-open { transform: translateX(-50%) scale(1); }
+.lighting-angle-menu.is-closing { transform: translateX(-50%) scale(var(--dropdown-closing-scale)); }
+
+.lighting-angle-title {
+  align-self: stretch;
+  color: #f5f7fa;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.lighting-angle-orbit {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 17%);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, rgb(255 255 255 / 17%), transparent 37%),
+    radial-gradient(circle at 50% 50%, #3e444c 0%, #24282e 70%, #171a1f 100%);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 8%),
+    inset 0 -12px 24px rgb(0 0 0 / 24%),
+    0 4px 12px rgb(0 0 0 / 20%);
+  cursor: crosshair;
+  outline: none;
+  padding: 0;
+  touch-action: none;
+}
+
+.lighting-angle-orbit:focus-visible { box-shadow: 0 0 0 2px #78a9ff, inset 0 -12px 24px rgb(0 0 0 / 24%); }
+
+.lighting-angle-axis {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: rgb(255 255 255 / 8%);
+  pointer-events: none;
+}
+
+.lighting-angle-axis.horizontal { width: 100%; height: 1px; transform: translate(-50%, -50%); }
+.lighting-angle-axis.vertical { width: 1px; height: 100%; transform: translate(-50%, -50%); }
+
+.lighting-angle-ring {
+  position: absolute;
+  inset: 24%;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.lighting-angle-handle {
+  position: absolute;
+  top: var(--light-handle-top);
+  left: var(--light-handle-left);
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid rgb(255 245 182 / 82%);
+  border-radius: 50%;
+  background: #ffe76e;
+  color: #5d4700;
+  box-shadow: 0 0 0 3px rgb(255 231 110 / 15%), 0 0 18px rgb(255 220 77 / 55%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.lighting-angle-hint {
+  color: #929aa5;
+  font-size: 9px;
+  line-height: 1;
+}
+
 .canvas-tool-button {
   display: grid;
   place-items: center;
@@ -390,6 +583,21 @@ button {
 
 .canvas-tool-button:hover { background: rgb(255 255 255 / 9%); color: #fff; }
 .canvas-tool-button.active { background: rgb(64 132 255 / 17%); color: #6da5ff; }
+
+.path-tracing-toggle {
+  display: inline-flex;
+  width: auto;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.path-tracing-toggle.active {
+  border: 1px solid rgb(109 165 255 / 55%);
+  box-shadow: 0 0 0 2px rgb(64 132 255 / 10%);
+}
 
 .svg-mode-toggle {
   display: inline-flex;
@@ -453,6 +661,37 @@ button {
   display: block;
   width: 100% !important;
   height: 100% !important;
+}
+
+.path-tracing-status {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  border: 1px solid rgb(109 165 255 / 38%);
+  border-radius: 999px;
+  background: rgb(12 16 21 / 82%);
+  color: #dce9ff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
+}
+
+.path-tracing-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6da5ff;
+  box-shadow: 0 0 9px rgb(109 165 255 / 75%);
 }
 
 .presentation-dialog-shell {

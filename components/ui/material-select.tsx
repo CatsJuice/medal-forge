@@ -3,6 +3,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { MATERIAL_PRESETS } from "@/lib/materials";
+import { useI18n } from "@/lib/i18n";
 import type { MaterialId } from "@/lib/types";
 import { FieldRow } from "./inspector";
 import styles from "./material-select.module.css";
@@ -26,6 +27,7 @@ export function MaterialSelect({
   onChange: (value: MaterialId) => void;
   value: MaterialId;
 }) {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const selectedMaterial =
@@ -61,7 +63,7 @@ export function MaterialSelect({
           type="button"
         >
           <MaterialPreview src={selectedMaterial.previewSrc} />
-          <span className={styles.name}>{selectedMaterial.name}</span>
+          <span className={styles.name}>{t(selectedMaterial.name)}</span>
           <ChevronDown
             className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`}
             size={14}
@@ -85,9 +87,11 @@ export function MaterialSelect({
                 >
                   <MaterialPreview src={material.previewSrc} />
                   <span className={styles.optionText}>
-                    <span>{material.name}</span>
+                    <span>{t(material.name)}</span>
                     <small>
-                      Metal {material.metalness.toFixed(2)} / Rough {material.roughness.toFixed(2)}
+                      {material.transmission
+                        ? t("Glass")
+                        : `${t("Metal")} ${material.metalness.toFixed(2)}`} / {t("Rough")} {material.roughness.toFixed(2)}
                     </small>
                   </span>
                   {selected ? <Check size={14} /> : null}

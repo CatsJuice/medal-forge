@@ -310,6 +310,10 @@ function isMedalSettings(value: unknown): value is MedalSettings {
     typeof value.modelSize === "number" &&
     isRecord(canvas) &&
     typeof canvas.backgroundColor === "string" &&
+    (canvas.lightAzimuth === undefined ||
+      typeof canvas.lightAzimuth === "number") &&
+    (canvas.lightElevation === undefined ||
+      typeof canvas.lightElevation === "number") &&
     typeof canvas.showGrid === "boolean" &&
     typeof canvas.showShadows === "boolean" &&
     (dome === undefined ||
